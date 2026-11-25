@@ -3,6 +3,8 @@
 
 use umya_spreadsheet::{
     DataValidation,
+    DataValidationListOrRange,
+    DataValidationType,
     DataValidations,
     new_file,
 };
@@ -53,7 +55,9 @@ fn row_edits_move_data_validation_formulas() {
         .data_validations_mut()
         .unwrap()
         .data_validation_list_mut()[0]
-        .set_formula1("$H$1:$H$3");
+        .set_type(DataValidationType::List(DataValidationListOrRange::Range(
+            "$H$1:$H$3".into(),
+        )));
     book.insert_new_row("Sheet1", 1, 2).unwrap();
     let validation = &book
         .sheet(0)
@@ -61,7 +65,10 @@ fn row_edits_move_data_validation_formulas() {
         .data_validations()
         .unwrap()
         .data_validation_list()[0];
-    assert_eq!(validation.formula1(), "$H$3:$H$5");
+    assert_eq!(
+        validation.get_type(),
+        &DataValidationType::List(DataValidationListOrRange::Range("$H$3:$H$5".into(),))
+    );
 }
 
 #[test]
@@ -72,7 +79,9 @@ fn row_edits_move_sheet_qualified_validation_formulas() {
         .data_validations_mut()
         .unwrap()
         .data_validation_list_mut()[0]
-        .set_formula1("Sheet1!$H$1:$H$3");
+        .set_type(DataValidationType::List(DataValidationListOrRange::Range(
+            "Sheet1!$H$1:$H$3".into(),
+        )));
     book.insert_new_row("Sheet1", 1, 2).unwrap();
     let validation = &book
         .sheet(0)
@@ -80,5 +89,8 @@ fn row_edits_move_sheet_qualified_validation_formulas() {
         .data_validations()
         .unwrap()
         .data_validation_list()[0];
-    assert_eq!(validation.formula1(), "Sheet1!$H$3:$H$5");
+    assert_eq!(
+        validation.get_type(),
+        &DataValidationType::List(DataValidationListOrRange::Range("Sheet1!$H$3:$H$5".into(),))
+    );
 }
