@@ -355,11 +355,11 @@ fn test_to_formatted_string_date() {
         to_formatted_string(&value, NumberingFormat::FORMAT_DATE_DATETIME)
     );
     assert_eq!(
-        r"12:00 am",
+        r"12:00 AM",
         to_formatted_string(&value, NumberingFormat::FORMAT_DATE_TIME1)
     );
     assert_eq!(
-        r"12:00:00 am",
+        r"12:00:00 AM",
         to_formatted_string(&value, NumberingFormat::FORMAT_DATE_TIME2)
     );
     assert_eq!(
@@ -445,11 +445,11 @@ fn test_to_formatted_string_date() {
         to_formatted_string(&value, NumberingFormat::FORMAT_DATE_DATETIME)
     );
     assert_eq!(
-        r"5:04 am",
+        r"5:04 AM",
         to_formatted_string(&value, NumberingFormat::FORMAT_DATE_TIME1)
     );
     assert_eq!(
-        r"5:04:02 am",
+        r"5:04:02 AM",
         to_formatted_string(&value, NumberingFormat::FORMAT_DATE_TIME2)
     );
     assert_eq!(
@@ -477,6 +477,40 @@ fn test_to_formatted_string_date() {
         to_formatted_string(&value, NumberingFormat::FORMAT_DATE_YYYYMMDDSLASH)
     );
     assert_eq!(r"2", to_formatted_string(&value, "d"));
+}
+
+#[test]
+fn test_to_formatted_string_am_pm_keeps_the_letter_case_of_the_format() {
+    // Excel shows the marker with the letters written in the format.
+    assert_eq!("6:00 PM", to_formatted_string("0.75", "h:mm AM/PM"));
+    assert_eq!("6:00 am", to_formatted_string("0.25", "h:mm am/pm"));
+    assert_eq!("12:00 Pm", to_formatted_string("0.5", "h:mm Am/Pm"));
+    assert_eq!("12:00 AM", to_formatted_string("0", "hh:mm AM/PM"));
+    assert_eq!(
+        "11:59:59 PM",
+        to_formatted_string("0.999988", "h:mm:ss AM/PM")
+    );
+    assert_eq!(
+        "1/1/21 2:24 PM",
+        to_formatted_string("44197.6", "m/d/yy h:mm AM/PM")
+    );
+    assert_eq!(
+        "6:00 AM",
+        to_formatted_string("0.25", r"[$-409]h:mm\ AM/PM;@")
+    );
+    assert_eq!(
+        "6:00 PM x",
+        to_formatted_string("0.75", r#"h:mm AM/PM "x""#)
+    );
+    // A/P is the one-letter form and uses the 12-hour clock as well.
+    assert_eq!("6:00:00 P", to_formatted_string("0.75", "h:mm:ss A/P"));
+    assert_eq!("6:00 a", to_formatted_string("0.25", "h:mm a/p"));
+    // Quoted text is not a marker.
+    assert_eq!("18:00 a/p", to_formatted_string("0.75", r#"h:mm "a/p""#));
+    assert_eq!(
+        "12 AM/PM PM",
+        to_formatted_string("0.5", r#"h "AM/PM" AM/PM"#)
+    );
 }
 
 #[test]
