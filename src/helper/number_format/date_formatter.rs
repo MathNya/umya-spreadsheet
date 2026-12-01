@@ -9,8 +9,6 @@ use crate::helper::utils::compile_regex;
 const DATE_FORMAT_REPLACEMENTS: &[(&str, &str)] = &[
     // first remove escapes related to non-format characters
     ("\\", ""),
-    // 12-hour suffix
-    ("am/pm", "%P"),
     // Era - no rust equivalent
     ("ggge", "%Y"),
     // 4-digit year
@@ -66,6 +64,13 @@ pub(crate) fn format_as_date(value: f64, format: &str) -> Cow<'_, str> {
     let re = compile_regex!(r"^(\[[0-9A-Za-z]*\])*(\[\$[A-Z]*-[0-9A-F]*\])");
     let format = re.replace_all(&format, r"");
 
+    let date_obj = excel_to_date_time_jiff(value);
+
+    // Excel writes the AM/PM marker with the letters of the format (AM/PM
+    // gives PM, am/pm gives pm, A/P gives P), so put that text in as a quoted
+    // literal before the format is lowercased.
+    let (format, twelve_hour) = replace_am_pm(&format, date_obj.hour() >= 12);
+
     // OpenOffice.org uses upper-case number formats, e.g. 'YYYY', convert to
     // lower-case;    but we don't want to change any quoted strings
     let re = compile_regex!(r#"(?:^|")([^"]*)(?:$|")"#);
@@ -84,7 +89,7 @@ pub(crate) fn format_as_date(value: f64, format: &str) -> Cow<'_, str> {
             for (before, after) in DATE_FORMAT_REPLACEMENTS {
                 block = block.replace(before, after);
             }
-            if block.contains("%P") {
+            if twelve_hour {
                 for (before, after) in DATE_FORMAT_REPLACEMENTS_12 {
                     block = block.replace(before, after);
                 }
@@ -116,6 +121,39 @@ pub(crate) fn format_as_date(value: f64, format: &str) -> Cow<'_, str> {
         caps_string.to_lowercase()
     });
 
-    let date_obj = excel_to_date_time_jiff(value);
     Cow::Owned(date_obj.strftime(format.as_bytes()).to_string())
+}
+
+/// Replace each `AM/PM` or `A/P` outside quotes with the quoted half that
+/// applies, keeping the letter case of the format. The second value is true
+/// when the format had such a marker and so uses the 12-hour clock.
+#[cfg(feature = "jiff")]
+fn replace_am_pm(format: &str, is_pm: bool) -> (String, bool) {
+    let mut result = String::with_capacity(format.len());
+    let mut found = false;
+    let mut in_quotes = false;
+    let mut rest = format;
+    while let Some(ch) = rest.chars().next() {
+        if !in_quotes {
+            let marker = [5, 3].into_iter().find_map(|len| {
+                rest.get(..len).filter(|token| {
+                    token.eq_ignore_ascii_case("am/pm") || token.eq_ignore_ascii_case("a/p")
+                })
+            });
+            if let Some((am, pm)) = marker.and_then(|token| token.split_once('/')) {
+                result.push('"');
+                result.push_str(if is_pm { pm } else { am });
+                result.push('"');
+                rest = &rest[am.len() + 1 + pm.len()..];
+                found = true;
+                continue;
+            }
+        }
+        if ch == '"' {
+            in_quotes = !in_quotes;
+        }
+        result.push(ch);
+        rest = &rest[ch.len_utf8()..];
+    }
+    (result, found)
 }

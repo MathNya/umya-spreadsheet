@@ -360,7 +360,7 @@ fn read_and_write_method(book: &mut Workbook) {
     assert_eq!("$3,333.0000", book.sheet(0).unwrap().formatted_value("B21"));
     assert_eq!("$ 333.00", book.sheet(0).unwrap().formatted_value("B22"));
     assert_eq!("2020年3月", book.sheet(0).unwrap().formatted_value("B23"));
-    assert_eq!("2:33 pm", book.sheet(0).unwrap().formatted_value("B24"));
+    assert_eq!("2:33 PM", book.sheet(0).unwrap().formatted_value("B24"));
     assert_eq!("5.00%", book.sheet(0).unwrap().formatted_value("B25"));
     assert_eq!("1/2", book.sheet(0).unwrap().formatted_value("B26"));
 
