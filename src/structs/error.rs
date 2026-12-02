@@ -281,7 +281,7 @@ impl StdError for XlsxError {
     }
 }
 
-pub trait XlsxErrorContext<T> {
+pub(crate) trait XlsxErrorContext<T> {
     fn context<C: Into<Cow<'static, str>>>(self, message: C) -> crate::Result<T>;
 }
 
