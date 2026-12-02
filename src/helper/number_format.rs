@@ -514,6 +514,29 @@ fn test_to_formatted_string_am_pm_keeps_the_letter_case_of_the_format() {
 }
 
 #[test]
+fn test_to_formatted_string_elapsed_hours() {
+    // [h] shows the whole hours, counted after rounding to the second like the
+    // minutes and seconds next to it. Expected values are from Excel.
+    assert_eq!("29629:37:38", to_formatted_string("1234.5678", "[h]:mm:ss"));
+    assert_eq!("29629", to_formatted_string("1234.5678", "[h]"));
+    assert_eq!("0:01:26", to_formatted_string("0.001", "[h]:mm:ss"));
+    assert_eq!("24:07:12", to_formatted_string("1.005", "[h]:mm:ss"));
+    assert_eq!("24:00:00", to_formatted_string("0.9999999", "[h]:mm:ss"));
+    assert_eq!("48", to_formatted_string("1.9999999", "[h]"));
+    assert_eq!("1080018:00", to_formatted_string("45000.75", "[h]:mm"));
+    // Quoted text after [h] stays text.
+    assert_eq!("36 hours", to_formatted_string("1.5", r#"[h]" hours""#));
+    assert_eq!(
+        "0 hrs 36 s",
+        to_formatted_string("0.04", r#"[h]" hrs "ss" s""#)
+    );
+    assert_eq!(
+        "Total 66:00",
+        to_formatted_string("2.75", r#""Total "[h]:mm"#)
+    );
+}
+
+#[test]
 fn test_to_formatted_string_zero_section_with_only_escaped_literals() {
     let format = r"#,##0_);[Red]\(#,##0\);\-\ \ ";
 
