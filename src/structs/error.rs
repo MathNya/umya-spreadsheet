@@ -216,6 +216,16 @@ impl XlsxError {
     pub fn message(&self) -> Option<&str> {
         self.inner.message.as_deref()
     }
+
+    /// Returns the lower-level source of this error, if any and the type of the
+    /// error is [`XlsxError`]
+    #[inline]
+    fn source_as_xlsx_error(&self) -> Option<&XlsxError> {
+        // This is a oneliner but this function exists because this is not a
+        // line many ppl write often and this is here as a conveneice function
+        // so they do not need to look it up
+        self.source().as_ref()?.downcast_ref()
+    }
 }
 
 impl From<XlsxErrorKind> for XlsxError {
@@ -291,7 +301,14 @@ where
 {
     fn context<C: Into<Cow<'static, str>>>(self, message: C) -> crate::Result<T> {
         self.map_err(|source| {
-            XlsxError::with_source_and_message(XlsxErrorKind::Context, source, message.into())
+            let mut xlsx_error =
+                XlsxError::with_source_and_message(XlsxErrorKind::Context, source, message.into());
+            if let Some(our_error) = xlsx_error.source_as_xlsx_error() {
+                // When wrapping our error type keep the kind in the wrapped
+                // error type
+                xlsx_error.inner.kind = our_error.kind();
+            }
+            xlsx_error
         })
     }
 }
@@ -371,6 +388,28 @@ mod tests {
         assert!(
             err.source().is_none(),
             "not expecting a source when wrapping an option"
+        );
+    }
+
+    #[test]
+    fn wrap_with_context_verify_kind_and_source() {
+        // Arrange - Create error and check values set as expected
+        let err = XlsxError::from(std::io::Error::other("boom"));
+        assert_eq!(err.kind(), XlsxErrorKind::Io);
+        assert_eq!(err.to_string(), "I/O error: boom");
+        assert!(err.source().is_some());
+
+        // Act - Wrap error
+        let wrapped_err = Err::<(), _>(err)
+            .context("original error now wrapped")
+            .unwrap_err();
+
+        // Assert - Kind preserved and source is accible and still has same
+        // `Display` value
+        assert_eq!(wrapped_err.kind(), XlsxErrorKind::Io);
+        assert_eq!(
+            wrapped_err.source_as_xlsx_error().unwrap().to_string(),
+            "I/O error: boom"
         );
     }
 }
