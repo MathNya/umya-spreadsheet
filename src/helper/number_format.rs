@@ -66,7 +66,7 @@ pub fn get_date_time_regex() -> &'static Regex {
 }
 
 pub fn get_percent_dollar_regex() -> &'static Regex {
-    compile_regex!("%$")
+    compile_regex!(r#"%(?=(?:[^"]|"[^"]*")*$)"#)
 }
 
 pub fn to_formatted_string<S: AsRef<str>, P: AsRef<str>>(value: S, format: P) -> String {
@@ -534,4 +534,11 @@ fn test_to_formatted_string_quoted_text_around_a_placeholder() {
         "Total: 1,234.50 EUR",
         to_formatted_string("1234.5", r##""Total: "#,##0.00" EUR""##)
     );
+}
+
+#[test]
+fn test_to_formatted_string_percent_negative_section() {
+    assert_eq!("-25.0%", to_formatted_string("-0.25", "0.0%;[Red]-0.0%"));
+    assert_eq!("(25.0%)", to_formatted_string("-0.25", "0.0%;(0.0%)"));
+    assert_eq!("-25.0%", to_formatted_string("-0.25", r"0.0%;\-0.0%"));
 }

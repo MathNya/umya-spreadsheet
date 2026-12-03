@@ -3,8 +3,13 @@ use std::borrow::Cow;
 use super::number_formatter::round_decimal_string;
 
 pub(crate) fn format_as_percentage(value: f64, format: &str) -> Cow<'_, str> {
-    let format = format.replace('%', "");
-    let blocks: Vec<&str> = format.split('.').collect();
+    let format = format.replace(['"', '\\'], "");
+    // Keep the literal text around the number, e.g. the sign of a negative
+    // section (`0.0%;-0.0%`) or its parentheses (`0.0%;(0.0%)`).
+    let start = format.find(['0', '#', '?']).unwrap_or(0);
+    let end = format.rfind('%').unwrap_or(format.len());
+    let (prefix, suffix) = (&format[..start], &format[end + 1..]);
+    let blocks: Vec<&str> = format[start..end].split('.').collect();
     let decimals = match blocks.get(1) {
         Some(v) => v.len(),
         None => 0,
@@ -13,7 +18,10 @@ pub(crate) fn format_as_percentage(value: f64, format: &str) -> Cow<'_, str> {
     // away from zero. Multiplying the binary double corrupts ties: 1.065
     // becomes 106.4999… and displays as 106% where Excel shows 107%.
     let shifted = shift_decimal_right_two(&value.to_string());
-    Cow::Owned(format!("{}%", round_decimal_string(&shifted, decimals)))
+    Cow::Owned(format!(
+        "{prefix}{}%{suffix}",
+        round_decimal_string(&shifted, decimals)
+    ))
 }
 
 /// Multiply a plain decimal string by 100 by moving the decimal point,
