@@ -296,6 +296,7 @@ impl StdError for XlsxError {
 
 pub(crate) trait XlsxErrorContext<T> {
     fn context<C: Into<ErrorMessage>>(self, message: C) -> crate::Result<T>;
+    fn with_context<C: Into<ErrorMessage>, F: FnOnce() -> C>(self, f: F) -> crate::Result<T>;
 }
 
 impl<T, E> XlsxErrorContext<T> for Result<T, E>
@@ -314,11 +315,25 @@ where
             xlsx_error
         })
     }
+
+    fn with_context<C: Into<ErrorMessage>, F: FnOnce() -> C>(self, f: F) -> crate::Result<T> {
+        match self {
+            Ok(value) => Ok(value),
+            Err(_) => self.context(f()),
+        }
+    }
 }
 
 impl<T> XlsxErrorContext<T> for Option<T> {
     fn context<C: Into<ErrorMessage>>(self, message: C) -> crate::Result<T> {
         self.ok_or_else(|| XlsxError::with_message(XlsxErrorKind::NotFound, message))
+    }
+
+    fn with_context<C: Into<ErrorMessage>, F: FnOnce() -> C>(self, f: F) -> crate::Result<T> {
+        match self {
+            Some(value) => Ok(value),
+            None => None.context(f()),
+        }
     }
 }
 
@@ -411,5 +426,13 @@ mod tests {
             wrapped_err.source_as_xlsx_error().unwrap().to_string(),
             "I/O error: boom"
         );
+    }
+
+    #[test]
+    fn accepts_str_and_string() {
+        let x = 5;
+        let _only_type_checking_being_tested = Err::<(), _>(XlsxError::new(XlsxErrorKind::Xml))
+            .context("static str")
+            .with_context(|| format!("Dynamic error message {x}"));
     }
 }
