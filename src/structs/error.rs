@@ -147,9 +147,12 @@ pub struct XlsxError {
     inner: Box<Inner>,
 }
 
+/// Provides a way to keep all related types in sync
+type ErrorMessage = Cow<'static, str>;
+
 struct Inner {
     kind:    XlsxErrorKind,
-    message: Option<Cow<'static, str>>,
+    message: Option<ErrorMessage>,
     source:  Option<Box<dyn StdError + Send + Sync + 'static>>,
 }
 
@@ -170,7 +173,7 @@ impl XlsxError {
     /// Creates an error of the given kind with an additional message.
     #[inline]
     #[must_use]
-    pub fn with_message<M: Into<Cow<'static, str>>>(kind: XlsxErrorKind, message: M) -> Self {
+    pub fn with_message<M: Into<ErrorMessage>>(kind: XlsxErrorKind, message: M) -> Self {
         let mut err = Self::new(kind);
         err.inner.message = Some(message.into());
         err
@@ -292,14 +295,14 @@ impl StdError for XlsxError {
 }
 
 pub(crate) trait XlsxErrorContext<T> {
-    fn context<C: Into<Cow<'static, str>>>(self, message: C) -> crate::Result<T>;
+    fn context<C: Into<ErrorMessage>>(self, message: C) -> crate::Result<T>;
 }
 
 impl<T, E> XlsxErrorContext<T> for Result<T, E>
 where
     E: StdError + Send + Sync + 'static,
 {
-    fn context<C: Into<Cow<'static, str>>>(self, message: C) -> crate::Result<T> {
+    fn context<C: Into<ErrorMessage>>(self, message: C) -> crate::Result<T> {
         self.map_err(|source| {
             let mut xlsx_error =
                 XlsxError::with_source_and_message(XlsxErrorKind::Context, source, message.into());
@@ -314,7 +317,7 @@ where
 }
 
 impl<T> XlsxErrorContext<T> for Option<T> {
-    fn context<C: Into<Cow<'static, str>>>(self, message: C) -> crate::Result<T> {
+    fn context<C: Into<ErrorMessage>>(self, message: C) -> crate::Result<T> {
         match self {
             Some(value) => Ok(value),
             None => Err(XlsxError::with_message(XlsxErrorKind::NotFound, message)),
