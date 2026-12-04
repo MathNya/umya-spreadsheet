@@ -318,10 +318,7 @@ where
 
 impl<T> XlsxErrorContext<T> for Option<T> {
     fn context<C: Into<ErrorMessage>>(self, message: C) -> crate::Result<T> {
-        match self {
-            Some(value) => Ok(value),
-            None => Err(XlsxError::with_message(XlsxErrorKind::NotFound, message)),
-        }
+        self.ok_or_else(|| XlsxError::with_message(XlsxErrorKind::NotFound, message))
     }
 }
 
