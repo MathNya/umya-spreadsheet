@@ -130,6 +130,13 @@ pub const ERRORS: &[&str] = &[
 ];
 const COMPARATORS_MULTI: &[&str] = &[">=", "<=", "<>"];
 
+// The tokenizer turns an array constant into function tokens: one for the
+// array and one for each of its rows. A function name cannot contain `{`, so
+// these never clash with a function in the formula (such as one named
+// `ARRAY`).
+const ARRAY_FUNCTION: &str = "{ARRAY";
+const ARRAY_ROW_FUNCTION: &str = "{ARRAYROW";
+
 macro_rules! token {
     ($value:expr, $typ:expr, $sub:expr) => {{
         let mut obj = FormulaToken::default();
@@ -636,7 +643,7 @@ fn handle_array_chars(
             value.clear();
         }
         let arr_start = token!(
-            "ARRAY",
+            ARRAY_FUNCTION,
             FormulaTokenTypes::Function,
             FormulaTokenSubTypes::Start
         );
@@ -644,7 +651,7 @@ fn handle_array_chars(
         stack.push(arr_start);
 
         let arr_row = token!(
-            "ARRAYROW",
+            ARRAY_ROW_FUNCTION,
             FormulaTokenTypes::Function,
             FormulaTokenSubTypes::Start
         );
@@ -662,6 +669,16 @@ fn handle_array_chars(
             tokens1.push(obj);
             value.clear();
         }
+        // `;` only separates the rows of an array constant; keep any other
+        // one as it is.
+        if !in_array_constant(stack) {
+            tokens1.push(token!(
+                SEMICOLON,
+                FormulaTokenTypes::Unknown,
+                FormulaTokenSubTypes::Nothing
+            ));
+            return true;
+        }
         let mut obj = stack.pop().unwrap();
         obj.set_value("");
         obj.set_token_sub_type(FormulaTokenSubTypes::Stop);
@@ -673,7 +690,7 @@ fn handle_array_chars(
         tokens1.push(comma);
 
         let arr_row = token!(
-            "ARRAYROW",
+            ARRAY_ROW_FUNCTION,
             FormulaTokenTypes::Function,
             FormulaTokenSubTypes::Start
         );
@@ -704,6 +721,16 @@ fn handle_array_chars(
     }
 
     false
+}
+
+/// Whether the innermost open token is a row of an array constant: `{`
+/// opens an array token and then a row token.
+fn in_array_constant(stack: &[FormulaToken]) -> bool {
+    matches!(
+        stack,
+        [.., array, _] if array.get_token_type() == &FormulaTokenTypes::Function
+            && array.get_value() == ARRAY_FUNCTION
+    )
 }
 
 fn handle_whitespace(value: &mut String, tokens1: &mut Vec<FormulaToken>) {
@@ -833,16 +860,34 @@ fn is_operand_or_open(token: &FormulaToken) -> bool {
 
 pub(crate) fn render(formula_token_list: &[FormulaToken]) -> String {
     let mut result = String::new();
+    // The open functions, so that the tokens of an array constant are
+    // written back as `{`, `;` and `}`.
+    let mut open_functions: Vec<&str> = Vec::new();
     for token in formula_token_list {
         if token.get_token_type() == &FormulaTokenTypes::Function
             && token.get_token_sub_type() == &FormulaTokenSubTypes::Start
         {
-            result = format!("{}{}", result, token.get_value());
-            result = format!("{result}{PAREN_OPEN}");
+            open_functions.push(token.get_value());
+            match token.get_value() {
+                ARRAY_FUNCTION => result.push(BRACE_OPEN),
+                ARRAY_ROW_FUNCTION => {}
+                name => {
+                    result = format!("{result}{name}");
+                    result = format!("{result}{PAREN_OPEN}");
+                }
+            }
         } else if token.get_token_type() == &FormulaTokenTypes::Function
             && token.get_token_sub_type() == &FormulaTokenSubTypes::Stop
         {
-            result = format!("{result}{PAREN_CLOSE}");
+            match open_functions.pop() {
+                Some(ARRAY_FUNCTION) => result.push(BRACE_CLOSE),
+                Some(ARRAY_ROW_FUNCTION) => {}
+                _ => result = format!("{result}{PAREN_CLOSE}"),
+            }
+        } else if token.get_token_type() == &FormulaTokenTypes::Argument
+            && open_functions.last() == Some(&ARRAY_FUNCTION)
+        {
+            result.push(SEMICOLON);
         } else if token.get_token_type() == &FormulaTokenTypes::Subexpression
             && token.get_token_sub_type() == &FormulaTokenSubTypes::Start
         {
@@ -1164,6 +1209,40 @@ mod tests {
     fn shared_formula_adjustment_reports_out_of_bounds_whole_references() {
         assert_eq!(adjusted_formula("=SUM(A:B)", -1, 0), "SUM(#REF!)");
         assert_eq!(adjusted_formula("=SUM(1:3)", 0, -1), "SUM(#REF!)");
+    }
+
+    #[test]
+    fn array_constants_round_trip() {
+        for formula in [
+            "=SUM({1,2;3,4})",
+            "={\"a\",\"b\";\"c\",\"d\"}",
+            "=INDEX({1,-2;3,4},2,1)+A1",
+        ] {
+            assert_eq!(
+                format!("={}", render(parse_to_tokens(formula).as_ref())),
+                formula
+            );
+        }
+        assert_eq!(
+            adjusted_formula("=INDEX({1,-2;3,4},2,1)+A1", 0, 1),
+            "INDEX({1,-2;3,4},2,1)+A2"
+        );
+        // A function that happens to be called ARRAY is not an array constant.
+        assert_eq!(
+            adjusted_formula("=ARRAY(1,2)+ARRAYROW(A1)", 0, 1),
+            "ARRAY(1,2)+ARRAYROW(A2)"
+        );
+    }
+
+    #[test]
+    fn semicolons_outside_array_constants_are_kept() {
+        let formula = "=INDIRECT(ADDRESS(ROW();COLUMN()-1))";
+        assert_eq!(
+            format!("={}", render(parse_to_tokens(formula).as_ref())),
+            formula
+        );
+        assert_eq!(adjusted_formula("=SUM(A1;B1)", 0, 1), "SUM(A2;B2)");
+        assert_eq!(adjusted_formula("=A1;B1", 0, 1), "A2;B2");
     }
 }
 
