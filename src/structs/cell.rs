@@ -471,9 +471,10 @@ impl Cell {
     #[must_use]
     pub fn formula_shared_index(&self) -> Option<u32> {
         if let Some(v) = self.formula_obj()
-            && v.formula_type() == &CellFormulaValues::Shared {
-                return Some(v.shared_index());
-            }
+            && v.formula_type() == &CellFormulaValues::Shared
+        {
+            return Some(v.shared_index());
+        }
         None
     }
 
@@ -539,7 +540,7 @@ impl Cell {
         }
 
         // convert value
-        
+
         match self.style().number_format() {
             Some(number_format) => to_formatted_string(&value, number_format.format_code()),
             None => to_formatted_string(&value, NumberingFormat::FORMAT_GENERAL),
@@ -586,10 +587,11 @@ impl Cell {
         }
 
         if let Some(v) = get_attribute(e, b"s")
-            && let Ok(id) = v.parse::<usize>() {
-                let style = stylesheet.style(id);
-                self.set_style(style);
-            }
+            && let Ok(id) = v.parse::<usize>()
+        {
+            let style = stylesheet.style(id);
+            self.set_style(style);
+        }
 
         if let Some(v) = get_attribute(e, b"t") {
             type_value = v;
@@ -613,10 +615,10 @@ impl Cell {
                     b"t" => {
                         if let Some(Ok(attribute)) = e.attributes().next()
                             && attribute.key.into_inner() == b"xml:space"
-                                && attribute.value.as_ref() == b"preserve"
-                            {
-                                reader.config_mut().trim_text(false);
-                            }
+                            && attribute.value.as_ref() == b"preserve"
+                        {
+                            reader.config_mut().trim_text(false);
+                        }
                         let mut buf = Vec::new();
                         let text = crate::helper::utils::unescape_xml_text(
                             &reader.read_text_into(e.name(), &mut buf).unwrap(),
@@ -637,9 +639,9 @@ impl Cell {
                                 if let Ok(index) = text.parse::<usize>()
                                     && let Some(shared_string_item) =
                                         shared_string_table.shared_string_item().get(index)
-                                    {
-                                        self.set_shared_string_item(shared_string_item);
-                                    }
+                                {
+                                    self.set_shared_string_item(shared_string_item);
+                                }
                             }
                             "b" => {
                                 let prm = text == "1";
@@ -908,7 +910,10 @@ mod tests {
         for (xml, token) in [
             (r#"<c r="A1" t="e"><v>#N/A</v></c>"#, "#N/A"),
             (r#"<c r="A1" t="e"><v>#SPILL!</v></c>"#, "#SPILL!"),
-            (r#"<c r="A1" t="e"><f>SEQUENCE(3)</f><v>#CALC!</v></c>"#, "#CALC!"),
+            (
+                r#"<c r="A1" t="e"><f>SEQUENCE(3)</f><v>#CALC!</v></c>"#,
+                "#CALC!",
+            ),
         ] {
             let cell = read_cell(xml);
             assert!(cell.raw_value().is_error(), "{xml}");

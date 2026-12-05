@@ -4,7 +4,6 @@ use phf::phf_map;
 use quick_xml::{
     Reader,
     Writer,
-    escape,
     events::BytesStart,
 };
 
@@ -185,10 +184,7 @@ impl NumberingFormat {
             .unwrap()
             .parse::<u32>()
             .unwrap();
-        self.format_code = escape::unescape(get_attribute(e, b"formatCode").unwrap().as_str())
-            .unwrap()
-            .to_string()
-            .into_boxed_str();
+        self.format_code = get_attribute(e, b"formatCode").unwrap().into_boxed_str();
         self.is_build_in = false;
     }
 

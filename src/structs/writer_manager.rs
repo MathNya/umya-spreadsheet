@@ -160,30 +160,31 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
     }
 
     fn media_part_name(&mut self, part: &MediaPart) -> &str {
-        self.media_parts
-            .entry(part.clone())
-            .or_insert_with(|| {
-                let mut reserve = |name: &str| {
-                    let target = format!("{PKG_MEDIA}/{name}");
-                    !self.files.iter().any(|file| file.eq_ignore_ascii_case(&target))
-                        && self.media_part_names.insert(name.to_ascii_lowercase())
-                };
-                let image_name = part.name.as_ref();
-                if !image_name.contains(' ') && reserve(image_name) {
-                    return image_name.to_owned();
-                }
+        self.media_parts.entry(part.clone()).or_insert_with(|| {
+            let mut reserve = |name: &str| {
+                let target = format!("{PKG_MEDIA}/{name}");
+                !self
+                    .files
+                    .iter()
+                    .any(|file| file.eq_ignore_ascii_case(&target))
+                    && self.media_part_names.insert(name.to_ascii_lowercase())
+            };
+            let image_name = part.name.as_ref();
+            if !image_name.contains(' ') && reserve(image_name) {
+                return image_name.to_owned();
+            }
 
-                // Picture names stay in the drawing. Package paths must be
-                // valid part names and share a namespace with copied sheets.
-                let extension = image_name.rfind('.').map_or("", |dot| &image_name[dot..]);
-                loop {
-                    self.next_media_part += 1;
-                    let name = format!("image{}{extension}", self.next_media_part);
-                    if reserve(&name) {
-                        break name;
-                    }
+            // Picture names stay in the drawing. Package paths must be
+            // valid part names and share a namespace with copied sheets.
+            let extension = image_name.rfind('.').map_or("", |dot| &image_name[dot..]);
+            loop {
+                self.next_media_part += 1;
+                let name = format!("image{}{extension}", self.next_media_part);
+                if reserve(&name) {
+                    break name;
                 }
-            })
+            }
+        })
     }
 
     #[inline]

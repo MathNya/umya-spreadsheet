@@ -160,9 +160,8 @@ impl CustomDocumentProperty {
             ("name", &mut self.name),
             ("linkTarget", &mut self.link_target),
         ] {
-            if let Some(raw) = get_attribute(e, attr.as_bytes()) {
-                let value = quick_xml::escape::unescape(&raw).unwrap_or(Cow::Borrowed(&raw));
-                field.set_value_string(value.into_owned());
+            if let Some(value) = get_attribute(e, attr.as_bytes()) {
+                field.set_value_string(value);
             }
         }
 

@@ -1,5 +1,3 @@
-use crate::structs::DrawingRelationship;
-
 use std::{
     fs,
     fs::File,
@@ -18,6 +16,7 @@ use quick_xml::Writer;
 
 use crate::{
     structs::{
+        DrawingRelationship,
         MediaObject,
         drawing::{
             FillRectangle,
@@ -365,13 +364,15 @@ impl Image {
                 result.push(v.blip_fill().blip().image());
             }
             if let Some(v) = anchor.shape()
-                && let Some(bf) = v.shape_properties().blip_fill() {
-                    result.push(bf.blip().image());
-                }
+                && let Some(bf) = v.shape_properties().blip_fill()
+            {
+                result.push(bf.blip().image());
+            }
             if let Some(v) = anchor.connection_shape()
-                && let Some(bf) = v.shape_properties().blip_fill() {
-                    result.push(bf.blip().image());
-                }
+                && let Some(bf) = v.shape_properties().blip_fill()
+            {
+                result.push(bf.blip().image());
+            }
             if let Some(v) = anchor.group_shape() {
                 for pic in v.picture_collection() {
                     result.push(pic.blip_fill().blip().image());
@@ -388,9 +389,10 @@ impl Image {
                 result.push(v.blip_fill().blip().image());
             }
             if let Some(v) = anchor.shape()
-                && let Some(bf) = v.shape_properties().blip_fill() {
-                    result.push(bf.blip().image());
-                }
+                && let Some(bf) = v.shape_properties().blip_fill()
+            {
+                result.push(bf.blip().image());
+            }
             if let Some(v) = anchor.group_shape() {
                 for pic in v.picture_collection() {
                     result.push(pic.blip_fill().blip().image());

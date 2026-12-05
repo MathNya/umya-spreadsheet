@@ -2,7 +2,6 @@ use std::collections::HashMap;
 
 use quick_xml::{
     Reader,
-    escape,
     events::{
         BytesStart,
         Event,
@@ -2855,7 +2854,7 @@ impl Worksheet {
         let sheet_id_value = get_attribute(e, b"sheetId").unwrap();
         self.set_sheet_id(sheet_id_value);
         let name_value = get_attribute(e, b"name").unwrap();
-        self.set_name(escape::unescape(&name_value).unwrap());
+        self.set_name(name_value);
         set_string_from_xml!(self, e, state, "state");
 
         if empty_flag {
