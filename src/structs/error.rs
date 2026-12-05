@@ -237,6 +237,7 @@ from_source!(std::io::Error, Io);
 from_source!(quick_xml::Error, Xml);
 from_source!(zip::result::ZipError, Zip);
 from_source!(std::string::FromUtf8Error, Utf8);
+from_source!(std::str::Utf8Error, Utf8);
 from_source!(quick_xml::escape::EscapeError, Xml);
 from_source!(quick_xml::events::attributes::AttrError, Xml);
 from_source!(quick_xml::encoding::EncodingError, Xml);
