@@ -48,4 +48,6 @@ jobs:
           rustc +nightly --version
           cargo +nightly fmt --version
       - name: Check formatting
-        run: cargo +nightly fmt --all --check
+        run: |
+          cargo +nightly fmt --all --check
+          rustfmt +nightly --check --edition 2024 --config skip_children=true src/structs/*.rs
