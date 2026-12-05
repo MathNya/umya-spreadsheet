@@ -260,9 +260,10 @@ impl Color {
     #[must_use]
     pub fn argb(&self) -> ARGB8 {
         if let Some(idx) = self.indexed
-            && let Some(v) = INDEX_TO_COLOR.get(&idx) {
-                return *v;
-            }
+            && let Some(v) = INDEX_TO_COLOR.get(&idx)
+        {
+            return *v;
+        }
         self.argb.unwrap_or_default()
     }
 
@@ -290,12 +291,12 @@ impl Color {
                 .color_scheme()
                 .color_map()
                 .get(key as usize)
-            {
-                if let Some(tint) = self.tint {
-                    return calc_tint(v, tint).into();
-                }
-                return v.clone().into();
+        {
+            if let Some(tint) = self.tint {
+                return calc_tint(v, tint).into();
             }
+            return v.clone().into();
+        }
         self.argb_str().clone().into()
     }
 
@@ -460,15 +461,17 @@ impl Color {
                 }
                 b"indexed" => {
                     if let Ok(v) = get_attribute_value(&attr)
-                        && let Ok(num) = v.parse() {
-                            self.indexed = Some(num);
-                        }
+                        && let Ok(num) = v.parse()
+                    {
+                        self.indexed = Some(num);
+                    }
                 }
                 b"theme" => {
                     if let Ok(v) = get_attribute_value(&attr)
-                        && let Ok(num) = v.parse() {
-                            self.theme_index = Some(num);
-                        }
+                        && let Ok(num) = v.parse()
+                    {
+                        self.theme_index = Some(num);
+                    }
                 }
                 b"rgb" => {
                     if let Ok(v) = get_attribute_value(&attr) {
@@ -477,9 +480,10 @@ impl Color {
                 }
                 b"tint" => {
                     if let Ok(v) = get_attribute_value(&attr)
-                        && let Ok(num) = v.parse() {
-                            self.tint = Some(num);
-                        }
+                        && let Ok(num) = v.parse()
+                    {
+                        self.tint = Some(num);
+                    }
                 }
                 _ => {}
             }

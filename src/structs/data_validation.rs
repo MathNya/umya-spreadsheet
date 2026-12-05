@@ -470,7 +470,8 @@ impl DataValidation {
 }
 
 impl DataValidation {
-    /// Moves the references in formula1 and formula2 of a validation on `sheet_name`.
+    /// Moves the references in formula1 and formula2 of a validation on
+    /// `sheet_name`.
     pub(crate) fn adjustment_insert_formulas(
         &mut self,
         sheet_name: &str,
@@ -636,6 +637,9 @@ mod tests {
         let mut writer = Writer::new(Cursor::new(Vec::new()));
         dv.write_to(&mut writer);
         let xml = String::from_utf8(writer.into_inner().into_inner()).unwrap();
-        assert!(xml.contains("<formula1>1</formula1><formula2>10</formula2>"), "{xml}");
+        assert!(
+            xml.contains("<formula1>1</formula1><formula2>10</formula2>"),
+            "{xml}"
+        );
     }
 }

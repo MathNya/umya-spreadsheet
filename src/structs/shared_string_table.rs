@@ -82,7 +82,7 @@ impl SharedStringTable {
         }
 
         let hash_code = shared_string_item.hash_u64();
-        
+
         if let Some(v) = self.map.get(&hash_code) {
             *v
         } else {
