@@ -187,7 +187,7 @@ fn read_from_reader<R: io::BufRead>(
             b"headerFooter" => {
                 worksheet
                     .header_footer_mut()
-                    .set_attributes(&mut reader, e);
+                    .set_attributes(&mut reader, e, false);
             }
             b"rowBreaks" => {
                 worksheet
@@ -279,6 +279,11 @@ fn read_from_reader<R: io::BufRead>(
                     e,
                     raw_data_of_worksheet.worksheet_relationships(),
                 );
+            }
+            b"headerFooter" => {
+                worksheet
+                    .header_footer_mut()
+                    .set_attributes(&mut reader, e, true);
             }
             b"sheetProtection" => {
                 let mut obj = SheetProtection::default();
