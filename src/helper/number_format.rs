@@ -95,8 +95,9 @@ pub fn to_formatted_string<S: AsRef<str>, P: AsRef<str>>(value: S, format: P) ->
     // Inspect the selected raw section before escaped characters are rewritten.
     // This allows placeholder-free sections to retain their literal meaning.
     let raw_sections: Vec<&str> = split(get_section_regex(), &format).collect();
-    let (_, raw_split_format, _) = split_format(raw_sections, parsed_val);
-    if let Some(literal) = literal_only_section(&raw_split_format) {
+    let (_, raw_split_format, raw_split_value) = split_format(raw_sections, parsed_val);
+    let general = raw_split_value.parse::<f64>().map(|v| v.to_string()).ok();
+    if let Some(literal) = literal_only_section(&raw_split_format, general.as_deref()) {
         return literal;
     }
 
@@ -150,8 +151,15 @@ pub fn to_formatted_string<S: AsRef<str>, P: AsRef<str>>(value: S, format: P) ->
 /// literal. `_x` becomes one space, while `*x` contributes one fill character
 /// because this string formatter has no cell width. Value-dependent formats
 /// stay on the existing date/number paths.
-fn literal_only_section(format: &str) -> Option<String> {
-    if get_date_time_regex().is_match(format).unwrap_or(false) {
+///
+/// `General` outside quotes is replaced by `general`, the value as the
+/// General format shows it, so a section such as `General" pcs"` keeps its
+/// text around the value. Without `general` such a section is not decoded.
+fn literal_only_section(format: &str, general: Option<&str>) -> Option<String> {
+    if get_date_time_regex()
+        .is_match(&format_codes(format))
+        .unwrap_or(false)
+    {
         return None;
     }
 
@@ -184,11 +192,62 @@ fn literal_only_section(format: &str) -> Option<String> {
                 }
             }
             '0' | '#' | '?' | '@' | '%' => return None,
+            'G' | 'g' if is_general_rest(chars.as_str()) => {
+                result.push_str(general?);
+                chars.nth(5);
+            }
             _ => result.push(ch),
         }
     }
 
     (!in_quotes).then_some(result)
+}
+
+/// The codes of a format section without its literal text: quoted text,
+/// backslash-escaped characters, the character after `_` or `*`, and
+/// square-bracketed codes (colours, conditions, `[DBNum1]`, `[$-412]`) are
+/// removed, except the elapsed-time codes `[h]`, `[mm]` and `[ss]`. Letters of
+/// those literals are not date codes.
+fn format_codes(format: &str) -> String {
+    let mut codes = String::with_capacity(format.len());
+    let mut chars = format.chars();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '"' => {
+                for quoted in chars.by_ref() {
+                    if quoted == '"' {
+                        break;
+                    }
+                }
+            }
+            '\\' | '_' | '*' => {
+                chars.next();
+            }
+            '[' => {
+                let inner: String = chars.by_ref().take_while(|&c| c != ']').collect();
+                let elapsed = !inner.is_empty()
+                    && inner
+                        .chars()
+                        .all(|c| c.eq_ignore_ascii_case(&inner.chars().next().unwrap_or(' ')))
+                    && matches!(
+                        inner.chars().next(),
+                        Some('h' | 'H' | 'm' | 'M' | 's' | 'S')
+                    );
+                if elapsed {
+                    codes.push_str(&inner);
+                }
+            }
+            _ => codes.push(ch),
+        }
+    }
+    codes
+}
+
+/// Whether `rest` starts with the remaining letters of `General` (in any
+/// letter case), the character before it being `G` or `g`.
+fn is_general_rest(rest: &str) -> bool {
+    rest.get(..6)
+        .is_some_and(|letters| letters.eq_ignore_ascii_case("eneral"))
 }
 
 fn split_format(sections: Vec<&str>, value: f64) -> (String, String, String) {
@@ -534,4 +593,21 @@ fn test_to_formatted_string_quoted_text_around_a_placeholder() {
         "Total: 1,234.50 EUR",
         to_formatted_string("1234.5", r##""Total: "#,##0.00" EUR""##)
     );
+}
+
+#[test]
+fn test_to_formatted_string_general_with_literal_text() {
+    assert_eq!("12명", to_formatted_string("12", r#"General"명""#));
+    assert_eq!("-12명", to_formatted_string("-12", r#"General"명""#));
+    assert_eq!("제3호", to_formatted_string("3", r#""제"General"호""#));
+    assert_eq!("1.5 kg", to_formatted_string("1.5", r#"General" kg""#));
+    assert_eq!("-5", to_formatted_string("-5", "General;[Red]-General"));
+    assert_eq!("5 pcs", to_formatted_string("5", r"General\ \p\c\s"));
+    // `[DBNum1]` and the locale bracket are dropped; the digits stay Arabic.
+    assert_eq!(
+        "1234",
+        to_formatted_string("1234", "[DBNum1][$-412]General")
+    );
+    // Quoted "General" is literal text.
+    assert_eq!("General", to_formatted_string("5", r#""General""#));
 }
