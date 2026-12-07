@@ -387,6 +387,11 @@ impl WorksheetDrawing {
         self.one_cell_anchor_collection
             .iter_mut()
             .chain(
+                self.chart_collection
+                    .iter_mut()
+                    .filter_map(Chart::one_cell_anchor_mut),
+            )
+            .chain(
                 self.image_collection
                     .iter_mut()
                     .filter_map(|image| image.one_cell_anchor_mut()),
@@ -455,12 +460,18 @@ impl WorksheetDrawing {
                         }
                         let mut obj = OneCellAnchor::default();
                         obj.set_attributes(reader, e, drawing_relationships);
-                        if obj.is_image() {
-                            let mut image = Image::default();
-                            image.set_one_cell_anchor(obj);
-                            self.add_image(image);
-                        } else {
-                            self.add_one_cell_anchor_collection(obj);
+                        if obj.is_support() {
+                            if obj.is_chart() {
+                                let mut chart = Chart::default();
+                                chart.set_one_cell_anchor(obj);
+                                self.add_chart_collection(chart);
+                            } else if obj.is_image() {
+                                let mut image = Image::default();
+                                image.set_one_cell_anchor(obj);
+                                self.add_image(image);
+                            } else {
+                                self.add_one_cell_anchor_collection(obj);
+                            }
                         }
                     }
                     b"xdr:twoCellAnchor" | b"twoCellAnchor" => {
@@ -530,7 +541,10 @@ impl WorksheetDrawing {
 
         // xdr:twoCellAnchor
         for chart in &self.chart_collection {
-            chart.two_cell_anchor().write_to(writer, rel_list, 0);
+            match chart.one_cell_anchor() {
+                Some(anchor) => anchor.write_to(writer, rel_list),
+                None => chart.two_cell_anchor().write_to(writer, rel_list, 0),
+            }
         }
         for image in &self.image_collection {
             image.write_to(writer, rel_list);
