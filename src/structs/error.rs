@@ -98,6 +98,8 @@ pub enum XlsxErrorKind {
     InvalidArgument,
     /// An encryption or decryption operation failed.
     Crypto,
+    /// A wrapped error we added a context message to.
+    Context,
 }
 
 impl XlsxErrorKind {
@@ -115,6 +117,7 @@ impl XlsxErrorKind {
             Self::NameDuplicate => "name is duplicated",
             Self::InvalidArgument => "invalid argument",
             Self::Crypto => "cryptographic operation failed",
+            Self::Context => "wrapped error with context message",
         }
     }
 }
@@ -144,9 +147,12 @@ pub struct XlsxError {
     inner: Box<Inner>,
 }
 
+/// Provides a way to keep all related types in sync
+type ErrorMessage = Cow<'static, str>;
+
 struct Inner {
     kind:    XlsxErrorKind,
-    message: Option<Cow<'static, str>>,
+    message: Option<ErrorMessage>,
     source:  Option<Box<dyn StdError + Send + Sync + 'static>>,
 }
 
@@ -167,7 +173,7 @@ impl XlsxError {
     /// Creates an error of the given kind with an additional message.
     #[inline]
     #[must_use]
-    pub fn with_message<M: Into<Cow<'static, str>>>(kind: XlsxErrorKind, message: M) -> Self {
+    pub fn with_message<M: Into<ErrorMessage>>(kind: XlsxErrorKind, message: M) -> Self {
         let mut err = Self::new(kind);
         err.inner.message = Some(message.into());
         err
@@ -212,6 +218,16 @@ impl XlsxError {
     #[must_use]
     pub fn message(&self) -> Option<&str> {
         self.inner.message.as_deref()
+    }
+
+    /// Returns the lower-level source of this error, if any and the type of the
+    /// error is [`XlsxError`]
+    #[inline]
+    fn source_as_xlsx_error(&self) -> Option<&XlsxError> {
+        // This is a oneliner but this function exists because this is not a
+        // line many ppl write often and this is here as a conveneice function
+        // so they do not need to look it up
+        self.source().as_ref()?.downcast_ref()
     }
 }
 
@@ -278,6 +294,49 @@ impl StdError for XlsxError {
     }
 }
 
+pub(crate) trait XlsxErrorContext<T> {
+    fn context<C: Into<ErrorMessage>>(self, message: C) -> crate::Result<T>;
+    fn with_context<C: Into<ErrorMessage>, F: FnOnce() -> C>(self, f: F) -> crate::Result<T>;
+}
+
+impl<T, E> XlsxErrorContext<T> for Result<T, E>
+where
+    E: StdError + Send + Sync + 'static,
+{
+    fn context<C: Into<ErrorMessage>>(self, message: C) -> crate::Result<T> {
+        self.map_err(|source| {
+            let mut xlsx_error =
+                XlsxError::with_source_and_message(XlsxErrorKind::Context, source, message.into());
+            if let Some(our_error) = xlsx_error.source_as_xlsx_error() {
+                // When wrapping our error type keep the kind in the wrapped
+                // error type
+                xlsx_error.inner.kind = our_error.kind();
+            }
+            xlsx_error
+        })
+    }
+
+    fn with_context<C: Into<ErrorMessage>, F: FnOnce() -> C>(self, f: F) -> crate::Result<T> {
+        match self {
+            Ok(value) => Ok(value),
+            Err(_) => self.context(f()),
+        }
+    }
+}
+
+impl<T> XlsxErrorContext<T> for Option<T> {
+    fn context<C: Into<ErrorMessage>>(self, message: C) -> crate::Result<T> {
+        self.ok_or_else(|| XlsxError::with_message(XlsxErrorKind::NotFound, message))
+    }
+
+    fn with_context<C: Into<ErrorMessage>, F: FnOnce() -> C>(self, f: F) -> crate::Result<T> {
+        match self {
+            Some(value) => Ok(value),
+            None => None.context(f()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -306,5 +365,74 @@ mod tests {
     fn cell_error_type_from_str() {
         let err = "#FOO!".parse::<CellErrorType>().unwrap_err();
         assert_eq!(err.kind(), XlsxErrorKind::InvalidCellErrorValue);
+    }
+
+    #[test]
+    fn context_wrap_err() {
+        let invalid_value = "#FOO!";
+        let msg = "failed when parsing [static description of input]";
+        let err = invalid_value
+            .parse::<CellErrorType>()
+            .context(msg)
+            .unwrap_err();
+
+        // Test message is saved
+        assert_eq!(err.message(), Some(msg));
+
+        // Test access to source
+        let source_err_msg = err.source().unwrap().to_string();
+        assert!(
+            source_err_msg.contains(invalid_value),
+            "Expected source error message to contain {invalid_value:?} but found {source_err_msg}"
+        );
+    }
+
+    #[test]
+    fn context_wrap_option() {
+        let empty: Option<()> = None;
+        let msg = "we left it empty";
+        let err = empty.context(msg).unwrap_err();
+
+        // Test message is saved
+        assert_eq!(err.message(), Some(msg));
+
+        // Test kind
+        assert_eq!(err.kind(), XlsxErrorKind::NotFound);
+
+        // Test no source
+        assert!(
+            err.source().is_none(),
+            "not expecting a source when wrapping an option"
+        );
+    }
+
+    #[test]
+    fn wrap_with_context_verify_kind_and_source() {
+        // Arrange - Create error and check values set as expected
+        let err = XlsxError::from(std::io::Error::other("boom"));
+        assert_eq!(err.kind(), XlsxErrorKind::Io);
+        assert_eq!(err.to_string(), "I/O error: boom");
+        assert!(err.source().is_some());
+
+        // Act - Wrap error
+        let wrapped_err = Err::<(), _>(err)
+            .context("original error now wrapped")
+            .unwrap_err();
+
+        // Assert - Kind preserved and source is accible and still has same
+        // `Display` value
+        assert_eq!(wrapped_err.kind(), XlsxErrorKind::Io);
+        assert_eq!(
+            wrapped_err.source_as_xlsx_error().unwrap().to_string(),
+            "I/O error: boom"
+        );
+    }
+
+    #[test]
+    fn accepts_str_and_string() {
+        let x = 5;
+        let _only_type_checking_being_tested = Err::<(), _>(XlsxError::new(XlsxErrorKind::Xml))
+            .context("static str")
+            .with_context(|| format!("Dynamic error message {x}"));
     }
 }
