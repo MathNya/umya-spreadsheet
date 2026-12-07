@@ -12,6 +12,7 @@ use quick_xml::{
 
 use super::{
     Extent,
+    GraphicFrame,
     GroupShape,
     MarkerType,
     Picture,
@@ -23,7 +24,10 @@ use crate::{
         DrawingRelationship,
         raw::RawRelationships,
     },
-    traits::AdjustmentCoordinate,
+    traits::{
+        AdjustmentCoordinate,
+        AdjustmentCoordinateWithSheet,
+    },
     writer::driver::{
         write_end_tag,
         write_start_tag,
@@ -32,11 +36,12 @@ use crate::{
 
 #[derive(Clone, Default, Debug)]
 pub struct OneCellAnchor {
-    from_marker: MarkerType,
-    extent:      Extent,
-    group_shape: Option<Box<GroupShape>>,
-    shape:       Option<Box<Shape>>,
-    picture:     Option<Box<Picture>>,
+    from_marker:   MarkerType,
+    extent:        Extent,
+    group_shape:   Option<Box<GroupShape>>,
+    graphic_frame: Option<Box<GraphicFrame>>,
+    shape:         Option<Box<Shape>>,
+    picture:       Option<Box<Picture>>,
 }
 
 impl OneCellAnchor {
@@ -132,6 +137,23 @@ impl OneCellAnchor {
 
     #[inline]
     #[must_use]
+    pub fn graphic_frame(&self) -> Option<&GraphicFrame> {
+        self.graphic_frame.as_deref()
+    }
+
+    #[inline]
+    pub fn graphic_frame_mut(&mut self) -> Option<&mut GraphicFrame> {
+        self.graphic_frame.as_deref_mut()
+    }
+
+    #[inline]
+    pub fn set_graphic_frame(&mut self, value: GraphicFrame) -> &mut Self {
+        self.graphic_frame = Some(Box::new(value));
+        self
+    }
+
+    #[inline]
+    #[must_use]
     pub fn shape(&self) -> Option<&Shape> {
         self.shape.as_deref()
     }
@@ -191,6 +213,25 @@ impl OneCellAnchor {
     }
 
     #[inline]
+    pub(crate) fn is_support(&self) -> bool {
+        match self.graphic_frame.as_ref() {
+            Some(v) => v
+                .graphic()
+                .graphic_data()
+                .chart_space()
+                .chart()
+                .plot_area()
+                .is_support(),
+            None => true,
+        }
+    }
+
+    #[inline]
+    pub(crate) fn is_chart(&self) -> bool {
+        self.graphic_frame.is_some()
+    }
+
+    #[inline]
     pub(crate) fn is_image(&self) -> bool {
         self.picture.is_some() || self.group_shape.is_some()
     }
@@ -212,6 +253,11 @@ impl OneCellAnchor {
                         let mut obj = GroupShape::default();
                         obj.set_attributes(reader, e, drawing_relationships);
                         self.set_group_shape(obj);
+                    }
+                    b"xdr:graphicFrame" | b"graphicFrame" => {
+                        let mut obj = GraphicFrame::default();
+                        obj.set_attributes(reader, e, drawing_relationships);
+                        self.set_graphic_frame(obj);
                     }
                     b"xdr:sp" | b"sp" => {
                         let mut obj = Shape::default();
@@ -256,6 +302,11 @@ impl OneCellAnchor {
 
         // xdr:grpSp
         if let Some(v) = &self.group_shape {
+            v.write_to(writer, rel_list);
+        }
+
+        // xdr:graphicFrame
+        if let Some(v) = &self.graphic_frame {
             v.write_to(writer, rel_list);
         }
 
@@ -322,5 +373,46 @@ impl AdjustmentCoordinate for OneCellAnchor {
             root_row_num,
             offset_row_num,
         )
+    }
+}
+impl AdjustmentCoordinateWithSheet for OneCellAnchor {
+    #[inline]
+    fn adjustment_insert_coordinate_with_sheet(
+        &mut self,
+        sheet_name: &str,
+        root_col_num: u32,
+        offset_col_num: u32,
+        root_row_num: u32,
+        offset_row_num: u32,
+    ) {
+        if let Some(v) = &mut self.graphic_frame {
+            v.adjustment_insert_coordinate_with_sheet(
+                sheet_name,
+                root_col_num,
+                offset_col_num,
+                root_row_num,
+                offset_row_num,
+            );
+        }
+    }
+
+    #[inline]
+    fn adjustment_remove_coordinate_with_sheet(
+        &mut self,
+        sheet_name: &str,
+        root_col_num: u32,
+        offset_col_num: u32,
+        root_row_num: u32,
+        offset_row_num: u32,
+    ) {
+        if let Some(v) = &mut self.graphic_frame {
+            v.adjustment_remove_coordinate_with_sheet(
+                sheet_name,
+                root_col_num,
+                offset_col_num,
+                root_row_num,
+                offset_row_num,
+            );
+        }
     }
 }
