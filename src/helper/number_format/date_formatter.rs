@@ -1,9 +1,14 @@
 use std::borrow::Cow;
 
 use fancy_regex::Captures;
+#[cfg(feature = "jiff")]
+use num_traits::cast;
 
 #[cfg(feature = "jiff")]
-use crate::helper::date::excel_to_date_time_jiff;
+use crate::helper::date::{
+    excel_to_date_time_jiff,
+    excel_to_date_time_parts,
+};
 use crate::helper::utils::compile_regex;
 
 const DATE_FORMAT_REPLACEMENTS: &[(&str, &str)] = &[
@@ -82,8 +87,7 @@ pub(crate) fn format_as_date(value: f64, format: &str) -> Cow<'_, str> {
     // Only process the non-quoted blocks for date format characters
     let blocks = format.split('"');
     let mut converted_blocks: Vec<String> = Vec::new();
-    let mut i = 0;
-    for block in blocks {
+    for (i, block) in blocks.enumerate() {
         let mut block = block.to_string();
         if i % 2 == 0 {
             for (before, after) in DATE_FORMAT_REPLACEMENTS {
@@ -93,23 +97,18 @@ pub(crate) fn format_as_date(value: f64, format: &str) -> Cow<'_, str> {
                 for (before, after) in DATE_FORMAT_REPLACEMENTS_12 {
                     block = block.replace(before, after);
                 }
+            } else if block.contains("[h]") {
+                // when [h]:mm format, the [h] should replace to the elapsed
+                // hours of the value
+                block = block.replace("[h]", &elapsed_hours(value).to_string());
             } else {
                 // 24-hour time format
-                // when [h]:mm format, the [h] should replace to the hours of
-                // the value * 24
-                if block.contains("[h]") {
-                    let hours = value * 24f64;
-                    block = block.replace("[h]", &hours.to_string());
-                    converted_blocks.push(block);
-                    continue;
-                }
                 for (before, after) in DATE_FORMAT_REPLACEMENTS_24 {
                     block = block.replace(before, after);
                 }
             }
         }
         converted_blocks.push(block);
-        i += 1;
     }
     format = Cow::Owned(converted_blocks.join(r""));
 
@@ -122,6 +121,17 @@ pub(crate) fn format_as_date(value: f64, format: &str) -> Cow<'_, str> {
     });
 
     Cow::Owned(date_obj.strftime(format.as_bytes()).to_string())
+}
+
+/// Whole hours in `value` days for `[h]`. The time is rounded to the second
+/// first, like [`excel_to_date_time_jiff`] does for the minutes and seconds,
+/// so `1.9999999` gives 48 and not 47.
+#[cfg(feature = "jiff")]
+fn elapsed_hours(value: f64) -> i64 {
+    let (_, days, time) = excel_to_date_time_parts(value);
+    let seconds: i64 = cast((time * (24.0 * 60.0 * 60.0)).round())
+        .expect("this cast should never fail because `time` should be a value between 0 and 1");
+    days * 24 + seconds / 3600
 }
 
 /// Replace each `AM/PM` or `A/P` outside quotes with the quoted half that
