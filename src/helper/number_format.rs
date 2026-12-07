@@ -65,6 +65,13 @@ pub fn get_date_time_regex() -> &'static Regex {
     compile_regex!(r#"(\[\$[A-Z]*-[0-9A-F]*\])*[hmsdy](?=(?:[^"]|"[^"]*")*$)"#)
 }
 
+/// A currency bracket with a currency string, such as `[$₩-412]`,
+/// `[$USD-409]` or `[$€]`. A bracket without one (`[$-412]`) only sets the
+/// locale and does not match.
+pub fn get_currency_bracket_regex() -> &'static Regex {
+    compile_regex!(r#"\[\$([^\]\-]+)(?:-[0-9A-Za-z\-]*)?\](?=(?:[^"]|"[^"]*")*$)"#)
+}
+
 pub fn get_percent_dollar_regex() -> &'static Regex {
     compile_regex!(r#"%(?=(?:[^"]|"[^"]*")*$)"#)
 }
@@ -115,6 +122,12 @@ pub fn to_formatted_string<S: AsRef<str>, P: AsRef<str>>(value: S, format: P) ->
     // can't do in HTML, so we just use a standard space
     let re = compile_regex!("_.");
     let format = re.replace_all(&format, " ");
+
+    // Excel shows the currency string of a bracket like `[$₩-412]` where the
+    // bracket stands (`₩1,234`). Turn it into a quoted literal so the date
+    // and number paths keep it like other literal text, instead of dropping
+    // it with the other square-bracketed codes.
+    let format = get_currency_bracket_regex().replace_all(&format, r#""$1""#);
 
     // Let's begin inspecting the format and converting the value to a formatted
     // string
@@ -557,6 +570,27 @@ fn test_to_formatted_string_quoted_text_around_a_placeholder() {
         "Total: 1,234.50 EUR",
         to_formatted_string("1234.5", r##""Total: "#,##0.00" EUR""##)
     );
+}
+
+#[test]
+fn test_to_formatted_string_currency_bracket_shows_its_currency_string() {
+    assert_eq!("₩1,234", to_formatted_string("1234", "[$₩-412]#,##0"));
+    assert_eq!(
+        "$1,234.50",
+        to_formatted_string("1234.5", "[$$-409]#,##0.00")
+    );
+    assert_eq!(
+        "1,234.50 €",
+        to_formatted_string("1234.5", "#,##0.00 [$€-1]")
+    );
+    assert_eq!("USD 1,234", to_formatted_string("1234", "[$USD-409] #,##0"));
+    assert_eq!("€1,234", to_formatted_string("1234", "[$€]#,##0"));
+    assert_eq!(
+        "-₩1,234",
+        to_formatted_string("-1234", "[$₩-412]#,##0;-[$₩-412]#,##0")
+    );
+    // A bracket without a currency string only sets the locale.
+    assert_eq!("1,234", to_formatted_string("1234", "[$-412]#,##0"));
 }
 
 #[test]
