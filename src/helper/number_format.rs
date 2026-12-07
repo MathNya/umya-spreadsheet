@@ -65,6 +65,12 @@ pub fn get_date_time_regex() -> &'static Regex {
     compile_regex!(r#"(\[\$[A-Z]*-[0-9A-F]*\])*[hmsdy](?=(?:[^"]|"[^"]*")*$)"#)
 }
 
+/// A locale bracket without a currency string, with a hexadecimal locale ID
+/// (`[$-412]`) or a locale name (`[$-ko-KR]`, `[$-x-sysdate]`).
+pub fn get_locale_bracket_regex() -> &'static Regex {
+    compile_regex!(r#"\[\$-[0-9A-Za-z\-]*\](?=(?:[^"]|"[^"]*")*$)"#)
+}
+  
 /// A currency bracket with a currency string, such as `[$₩-412]`,
 /// `[$USD-409]` or `[$€]`. A bracket without one (`[$-412]`) only sets the
 /// locale and does not match.
@@ -122,6 +128,12 @@ pub fn to_formatted_string<S: AsRef<str>, P: AsRef<str>>(value: S, format: P) ->
     // can't do in HTML, so we just use a standard space
     let re = compile_regex!("_.");
     let format = re.replace_all(&format, " ");
+
+    // A locale bracket such as `[$-412]`, `[$-ko-KR]` or `[$-x-sysdate]` only
+    // selects the locale and shows nothing. Drop it here: the letters of a
+    // locale name would otherwise be read as date codes (`d`, `s`, `y` ...)
+    // or left in the output.
+    let format = get_locale_bracket_regex().replace_all(&format, "");
 
     // Excel shows the currency string of a bracket like `[$₩-412]` where the
     // bracket stands (`₩1,234`). Turn it into a quoted literal so the date
@@ -569,6 +581,36 @@ fn test_to_formatted_string_quoted_text_around_a_placeholder() {
     assert_eq!(
         "Total: 1,234.50 EUR",
         to_formatted_string("1234.5", r##""Total: "#,##0.00" EUR""##)
+    );
+}
+
+#[test]
+fn test_to_formatted_string_locale_name_brackets_show_nothing() {
+    // Recent Excel versions write locale names instead of hexadecimal IDs.
+    assert_eq!(
+        "2026-12-07",
+        to_formatted_string("46363", "[$-ko-KR]yyyy-mm-dd")
+    );
+    assert_eq!(
+        "December 7, 2026",
+        to_formatted_string("46363", "[$-en-US]mmmm d, yyyy;@")
+    );
+    assert_eq!(
+        "6:00 PM",
+        to_formatted_string("0.75", "[$-en-US]h:mm AM/PM")
+    );
+    assert_eq!(
+        "Monday, December 7, 2026",
+        to_formatted_string("46363", "[$-x-sysdate]dddd, mmmm d, yyyy")
+    );
+    // Letters of the locale name are not date codes.
+    assert_eq!("1,234", to_formatted_string("1234", "[$-de-DE]#,##0"));
+    assert_eq!("1,234.00", to_formatted_string("1234", "[$-es-ES]#,##0.00"));
+    assert_eq!("25.6%", to_formatted_string("0.256", "[$-de-DE]0.0%"));
+    // Hexadecimal locale IDs keep working.
+    assert_eq!(
+        "2026-12-07",
+        to_formatted_string("46363", "[$-412]yyyy-mm-dd")
     );
 }
 
