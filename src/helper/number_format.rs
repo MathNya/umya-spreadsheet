@@ -70,7 +70,7 @@ pub fn get_date_time_regex() -> &'static Regex {
 pub fn get_locale_bracket_regex() -> &'static Regex {
     compile_regex!(r#"\[\$-[0-9A-Za-z\-]*\](?=(?:[^"]|"[^"]*")*$)"#)
 }
-  
+
 /// A currency bracket with a currency string, such as `[$₩-412]`,
 /// `[$USD-409]` or `[$€]`. A bracket without one (`[$-412]`) only sets the
 /// locale and does not match.
