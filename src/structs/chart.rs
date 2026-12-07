@@ -70,6 +70,7 @@ use crate::{
             spreadsheet::{
                 GraphicFrame,
                 MarkerType,
+                OneCellAnchor,
                 TwoCellAnchor,
             },
         },
@@ -146,6 +147,7 @@ use crate::{
 #[derive(Clone, Debug)]
 pub struct Chart {
     two_cell_anchor:  Box<TwoCellAnchor>,
+    one_cell_anchor:  Option<Box<OneCellAnchor>>,
     default_language: String,
 }
 
@@ -154,6 +156,7 @@ impl Default for Chart {
     fn default() -> Self {
         Self {
             two_cell_anchor:  Box::new(TwoCellAnchor::default()),
+            one_cell_anchor:  None,
             default_language: "en-GB".into(),
         }
     }
@@ -300,6 +303,49 @@ impl Chart {
         self
     }
 
+    /// The anchor of a chart placed with `xdr:oneCellAnchor`.
+    /// When it is set, it is used instead of `two_cell_anchor`.
+    #[inline]
+    #[must_use]
+    pub fn one_cell_anchor(&self) -> Option<&OneCellAnchor> {
+        self.one_cell_anchor.as_deref()
+    }
+
+    #[inline]
+    pub fn one_cell_anchor_mut(&mut self) -> Option<&mut OneCellAnchor> {
+        self.one_cell_anchor.as_deref_mut()
+    }
+
+    #[inline]
+    pub fn set_one_cell_anchor(&mut self, value: OneCellAnchor) -> &mut Self {
+        self.one_cell_anchor = Some(Box::new(value));
+        self
+    }
+
+    #[inline]
+    fn graphic_frame(&self) -> Option<&GraphicFrame> {
+        match &self.one_cell_anchor {
+            Some(anchor) => anchor.graphic_frame(),
+            None => self.two_cell_anchor.graphic_frame(),
+        }
+    }
+
+    #[inline]
+    fn graphic_frame_mut(&mut self) -> Option<&mut GraphicFrame> {
+        match &mut self.one_cell_anchor {
+            Some(anchor) => anchor.graphic_frame_mut(),
+            None => self.two_cell_anchor.graphic_frame_mut(),
+        }
+    }
+
+    #[inline]
+    fn anchor_from_marker(&self) -> &MarkerType {
+        match &self.one_cell_anchor {
+            Some(anchor) => anchor.from_marker(),
+            None => self.two_cell_anchor.from_marker(),
+        }
+    }
+
     #[inline]
     pub fn set_default_language<S: Into<String>>(&mut self, value: S) -> &mut Self {
         self.default_language = value.into();
@@ -309,7 +355,6 @@ impl Chart {
     #[inline]
     pub fn chart_space(&self) -> crate::Result<&ChartSpace> {
         Ok(self
-            .two_cell_anchor
             .graphic_frame()
             .ok_or_else(|| XlsxError::with_message(XlsxErrorKind::NotFound, "Non-ChartSpace"))?
             .graphic()
@@ -328,8 +373,7 @@ impl Chart {
 
     #[inline]
     pub fn chart_space_mut(&mut self) -> &mut ChartSpace {
-        self.two_cell_anchor
-            .graphic_frame_mut()
+        self.graphic_frame_mut()
             // TODO (c-git): Change to return a result
             .expect("Non-ChartSpace.")
             .graphic_mut()
@@ -351,6 +395,7 @@ impl Chart {
         to_marker: MarkerType,
         area_chart_series_list: Vec<&str>,
     ) -> &mut Self {
+        self.one_cell_anchor = None;
         self.two_cell_anchor.set_from_marker(from_marker);
         self.two_cell_anchor.set_to_marker(to_marker);
 
@@ -402,7 +447,7 @@ impl Chart {
     #[inline]
     #[must_use]
     pub fn coordinate(&self) -> String {
-        self.two_cell_anchor.from_marker().coordinate()
+        self.anchor_from_marker().coordinate()
     }
 
     #[inline]
@@ -414,7 +459,7 @@ impl Chart {
 
     #[inline]
     pub(crate) fn col(&self) -> u32 {
-        self.two_cell_anchor.from_marker().col()
+        self.anchor_from_marker().col()
     }
 
     #[inline]
@@ -425,7 +470,7 @@ impl Chart {
 
     #[inline]
     pub(crate) fn row(&self) -> u32 {
-        self.two_cell_anchor.from_marker().row()
+        self.anchor_from_marker().row()
     }
 
     #[inline]
@@ -2308,6 +2353,10 @@ impl AdjustmentCoordinate for Chart {
         root_row_num: u32,
         offset_row_num: u32,
     ) {
+        if let Some(anchor) = &mut self.one_cell_anchor {
+            anchor.adjustment_insert_coordinate(root_col_num, offset_col_num, root_row_num, offset_row_num);
+            return;
+        }
         self.two_cell_anchor.as_mut().adjustment_insert_coordinate(
             root_col_num,
             offset_col_num,
@@ -2324,6 +2373,10 @@ impl AdjustmentCoordinate for Chart {
         root_row_num: u32,
         offset_row_num: u32,
     ) {
+        if let Some(anchor) = &mut self.one_cell_anchor {
+            anchor.adjustment_remove_coordinate(root_col_num, offset_col_num, root_row_num, offset_row_num);
+            return;
+        }
         self.two_cell_anchor.as_mut().adjustment_remove_coordinate(
             root_col_num,
             offset_col_num,
@@ -2340,6 +2393,14 @@ impl AdjustmentCoordinate for Chart {
         root_row_num: u32,
         offset_row_num: u32,
     ) -> bool {
+        if let Some(anchor) = &self.one_cell_anchor {
+            return anchor.is_remove_coordinate(
+                root_col_num,
+                offset_col_num,
+                root_row_num,
+                offset_row_num,
+            );
+        }
         self.two_cell_anchor.as_ref().is_remove_coordinate(
             root_col_num,
             offset_col_num,
@@ -2358,6 +2419,16 @@ impl AdjustmentCoordinateWithSheet for Chart {
         root_row_num: u32,
         offset_row_num: u32,
     ) {
+        if let Some(anchor) = &mut self.one_cell_anchor {
+            anchor.adjustment_insert_coordinate_with_sheet(
+                sheet_name,
+                root_col_num,
+                offset_col_num,
+                root_row_num,
+                offset_row_num,
+            );
+            return;
+        }
         self.two_cell_anchor
             .as_mut()
             .adjustment_insert_coordinate_with_sheet(
@@ -2378,6 +2449,16 @@ impl AdjustmentCoordinateWithSheet for Chart {
         root_row_num: u32,
         offset_row_num: u32,
     ) {
+        if let Some(anchor) = &mut self.one_cell_anchor {
+            anchor.adjustment_remove_coordinate_with_sheet(
+                sheet_name,
+                root_col_num,
+                offset_col_num,
+                root_row_num,
+                offset_row_num,
+            );
+            return;
+        }
         self.two_cell_anchor
             .as_mut()
             .adjustment_insert_coordinate_with_sheet(

@@ -73,7 +73,7 @@ pub fn get_currency_bracket_regex() -> &'static Regex {
 }
 
 pub fn get_percent_dollar_regex() -> &'static Regex {
-    compile_regex!("%$")
+    compile_regex!(r#"%(?=(?:[^"]|"[^"]*")*$)"#)
 }
 
 pub fn to_formatted_string<S: AsRef<str>, P: AsRef<str>>(value: S, format: P) -> String {
@@ -526,6 +526,29 @@ fn test_to_formatted_string_am_pm_keeps_the_letter_case_of_the_format() {
     );
 }
 
+// [h] shows the whole hours, counted after rounding to the second like the
+// minutes and seconds next to it. Quoted text after [h] stays text. Expected
+// values are from Excel.
+#[cfg(test)]
+#[rstest::rstest]
+#[case("1234.5678", "[h]:mm:ss", "29629:37:38")]
+#[case("1234.5678", "[h]", "29629")]
+#[case("0.001", "[h]:mm:ss", "0:01:26")]
+#[case("1.005", "[h]:mm:ss", "24:07:12")]
+#[case("0.9999999", "[h]:mm:ss", "24:00:00")]
+#[case("1.9999999", "[h]", "48")]
+#[case("45000.75", "[h]:mm", "1080018:00")]
+#[case("1.5", r#"[h]" hours""#, "36 hours")]
+#[case("0.04", r#"[h]" hrs "ss" s""#, "0 hrs 36 s")]
+#[case("2.75", r#""Total "[h]:mm"#, "Total 66:00")]
+fn test_to_formatted_string_elapsed_hours(
+    #[case] value: &str,
+    #[case] format: &str,
+    #[case] expected: &str,
+) {
+    assert_eq!(expected, to_formatted_string(value, format));
+}
+
 #[test]
 fn test_to_formatted_string_zero_section_with_only_escaped_literals() {
     let format = r"#,##0_);[Red]\(#,##0\);\-\ \ ";
@@ -568,4 +591,11 @@ fn test_to_formatted_string_currency_bracket_shows_its_currency_string() {
     );
     // A bracket without a currency string only sets the locale.
     assert_eq!("1,234", to_formatted_string("1234", "[$-412]#,##0"));
+}
+
+#[test]
+fn test_to_formatted_string_percent_negative_section() {
+    assert_eq!("-25.0%", to_formatted_string("-0.25", "0.0%;[Red]-0.0%"));
+    assert_eq!("(25.0%)", to_formatted_string("-0.25", "0.0%;(0.0%)"));
+    assert_eq!("-25.0%", to_formatted_string("-0.25", r"0.0%;\-0.0%"));
 }
