@@ -1,27 +1,22 @@
 use std::borrow::Cow;
 
-use super::number_formatter::round_decimal_string;
+use super::number_formatter::format_as_number;
 
 pub(crate) fn format_as_percentage(value: f64, format: &str) -> Cow<'_, str> {
-    let format = format.replace(['"', '\\'], "");
-    // Keep the literal text around the number, e.g. the sign of a negative
-    // section (`0.0%;-0.0%`) or its parentheses (`0.0%;(0.0%)`).
-    let start = format.find(['0', '#', '?']).unwrap_or(0);
-    let end = format.rfind('%').unwrap_or(format.len());
-    let (prefix, suffix) = (&format[..start], &format[end + 1..]);
-    let blocks: Vec<&str> = format[start..end].split('.').collect();
-    let decimals = match blocks.get(1) {
-        Some(v) => v.len(),
-        None => 0,
-    };
-    // Shift the decimal string right by two places (×100) and round half
-    // away from zero. Multiplying the binary double corrupts ties: 1.065
-    // becomes 106.4999… and displays as 106% where Excel shows 107%.
-    let shifted = shift_decimal_right_two(&value.to_string());
-    Cow::Owned(format!(
-        "{prefix}{}%{suffix}",
-        round_decimal_string(&shifted, decimals)
-    ))
+    // Excel multiplies the value by 100 and formats it like any other number;
+    // the `%` sign is shown where it stands, like other literal text. Letting
+    // the number formatter do the rest keeps the text between the digits and
+    // the sign (`0.00 %` shows `25.00 %`), thousands separators
+    // (`#,##0.0%`) and the sign or parentheses of a negative section
+    // (`0.0%;-0.0%`, `0.0%;(0.0%)`).
+    //
+    // Shift the decimal string right by two places (×100) instead of
+    // multiplying the binary double, which corrupts ties: 1.065 becomes
+    // 106.4999… and displays as 106% where Excel shows 107%.
+    let shifted = shift_decimal_right_two(&value.to_string())
+        .parse::<f64>()
+        .unwrap_or(0.0);
+    Cow::Owned(format_as_number(shifted, format).into_owned())
 }
 
 /// Multiply a plain decimal string by 100 by moving the decimal point,

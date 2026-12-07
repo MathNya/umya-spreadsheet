@@ -66,7 +66,7 @@ pub fn get_date_time_regex() -> &'static Regex {
 }
 
 pub fn get_percent_dollar_regex() -> &'static Regex {
-    compile_regex!(r#"%(?=(?:[^"]|"[^"]*")*$)"#)
+    compile_regex!(r#"(?<!\\)%(?=(?:[^"]|"[^"]*")*$)"#)
 }
 
 pub fn to_formatted_string<S: AsRef<str>, P: AsRef<str>>(value: S, format: P) -> String {
@@ -564,4 +564,31 @@ fn test_to_formatted_string_percent_negative_section() {
     assert_eq!("-25.0%", to_formatted_string("-0.25", "0.0%;[Red]-0.0%"));
     assert_eq!("(25.0%)", to_formatted_string("-0.25", "0.0%;(0.0%)"));
     assert_eq!("-25.0%", to_formatted_string("-0.25", r"0.0%;\-0.0%"));
+}
+
+// The percent sign stays where it is in the format, after the text between it
+// and the digits; thousands separators work like in other number formats; an
+// escaped or quoted percent sign is plain text and does not multiply by 100.
+// Expected values are from Excel.
+#[cfg(test)]
+#[rstest::rstest]
+#[case("0.25", "0.00 %", "25.00 %")]
+#[case("-0.25", "0 %", "-25 %")]
+#[case("12.345", "#,##0.0%", "1,234.5%")]
+#[case("-12.345", "#,##0%", "-1,235%")]
+#[case("12.345", "#,##0.00 %", "1,234.50 %")]
+#[case("0.25", r"0.00\%", "0.25%")]
+#[case("12.345", r"0.0 \%", "12.3 %")]
+#[case("0.25", r"\%0.0", "%0.3")]
+#[case("0.25", r"0.0\%%", "25.0%%")]
+#[case("0.25", r#"0%"%""#, "25%%")]
+#[case("0.25", r#"0.0"%""#, "0.3%")]
+#[case("0.25", r#"0.0% "up""#, "25.0% up")]
+#[case("1.065", "0%", "107%")]
+fn test_to_formatted_string_percent_literals(
+    #[case] value: &str,
+    #[case] format: &str,
+    #[case] expected: &str,
+) {
+    assert_eq!(expected, to_formatted_string(value, format));
 }
