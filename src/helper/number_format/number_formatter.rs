@@ -4,6 +4,10 @@ use super::fraction_formatter::format_as_fraction;
 use crate::helper::utils::compile_regex;
 
 pub(crate) fn format_as_number(value: f64, format: &str) -> Cow<'_, str> {
+    if let Some(scientific) = format_as_scientific(value, format) {
+        return Cow::Owned(scientific);
+    }
+
     let thousands_sep_regex = compile_regex!(r"(#,#|0,0)");
     let scale_regex = compile_regex!(r"(#|0)(,+)");
     let trailing_comma_regex = compile_regex!("(#|0),+");
@@ -96,6 +100,157 @@ pub(crate) fn format_as_number(value: f64, format: &str) -> Cow<'_, str> {
     }
 
     Cow::Owned(value)
+}
+
+/// Format `value` with a scientific format such as `0.00E+00`, `##0.0E+0`
+/// or `0.0E-00`, or return `None` when `format` has no `E+`/`E-` code
+/// outside quoted text.
+///
+/// Like Excel, the mantissa gets as many integer digits as the format has
+/// placeholders before the decimal point, except that a `#` among several
+/// integer placeholders makes the exponent a multiple of their count
+/// (engineering notation: `##0.0E+0` shows 12345 as `12.3E+3`). `E+` always
+/// shows the sign of the exponent and `E-` only a minus; the `0`s after it
+/// set the minimum number of exponent digits.
+fn format_as_scientific(value: f64, format: &str) -> Option<String> {
+    let chars: Vec<char> = format.chars().collect();
+    let mut in_quotes = false;
+    let mut position = None;
+    let mut i = 0;
+    while i < chars.len() {
+        let ch = chars[i];
+        if ch == '"' {
+            in_quotes = !in_quotes;
+        } else if !in_quotes {
+            if ch == '\\' {
+                i += 2;
+                continue;
+            }
+            if matches!(ch, 'E' | 'e')
+                && matches!(chars.get(i + 1), Some('+' | '-'))
+                && matches!(chars.get(i + 2), Some('0' | '#'))
+            {
+                position = Some(i);
+                break;
+            }
+        }
+        i += 1;
+    }
+    let position = position?;
+
+    let mantissa_format: String = chars[..position].iter().collect();
+    let start = mantissa_format.find(['0', '#', '?', '.'])?;
+    let prefix = scientific_literal(&mantissa_format[..start]);
+    let codes: String = mantissa_format[start..]
+        .chars()
+        .filter(|c| matches!(c, '0' | '#' | '?' | '.'))
+        .collect();
+    let (integer_codes, fraction_codes) = codes.split_once('.').unwrap_or((&codes, ""));
+    let integer_len = integer_codes.len();
+    let integer_zeros = integer_codes.chars().filter(|&c| c == '0').count();
+    let fraction_len = fraction_codes.len();
+    let fraction_zeros = fraction_codes.chars().filter(|&c| c == '0').count();
+
+    let exponent_format: String = chars[position + 2..].iter().collect();
+    let exponent_len = exponent_format
+        .chars()
+        .take_while(|c| matches!(c, '0' | '#'))
+        .count();
+    let exponent_zeros = exponent_format
+        .chars()
+        .take(exponent_len)
+        .filter(|&c| c == '0')
+        .count();
+    let suffix = scientific_literal(&exponent_format[exponent_len..]);
+
+    let integer_len: i32 = num_traits::cast(integer_len).unwrap_or(1);
+    let step = if integer_len > 1 && integer_codes.contains('#') {
+        integer_len
+    } else {
+        1
+    };
+    let to_exponent = |magnitude: i32| {
+        if step > 1 {
+            magnitude.div_euclid(step) * step
+        } else {
+            magnitude - (integer_len - 1)
+        }
+    };
+    let limit = 10f64.powi(if step > 1 { step } else { integer_len });
+
+    let abs = value.abs();
+    let mut magnitude: i32 = if abs == 0.0 {
+        0
+    } else {
+        num_traits::cast(abs.log10().floor()).unwrap_or(0)
+    };
+    let mut exponent = if abs == 0.0 {
+        0
+    } else {
+        to_exponent(magnitude)
+    };
+    let mut mantissa =
+        round_decimal_string(&(abs / 10f64.powi(exponent)).to_string(), fraction_len);
+    // Rounding can carry the mantissa to the next power of ten (9.996 with
+    // two decimals), which then needs the next exponent.
+    if abs != 0.0 && mantissa.parse::<f64>().unwrap_or(0.0) >= limit {
+        magnitude += 1;
+        exponent = to_exponent(magnitude);
+        mantissa = round_decimal_string(&(abs / 10f64.powi(exponent)).to_string(), fraction_len);
+    }
+
+    let (integer, fraction) = mantissa.split_once('.').unwrap_or((&mantissa, ""));
+    let integer = if integer == "0" && integer_zeros == 0 {
+        ""
+    } else {
+        integer
+    };
+    let mut fraction = fraction.to_string();
+    while fraction.len() > fraction_zeros && fraction.ends_with('0') {
+        fraction.pop();
+    }
+
+    let mut result = String::new();
+    if value < 0.0 && mantissa.bytes().any(|b| matches!(b, b'1'..=b'9')) {
+        result.push('-');
+    }
+    result.push_str(&prefix);
+    result.push_str(integer);
+    if codes.contains('.') {
+        result.push('.');
+        result.push_str(&fraction);
+    }
+    result.push(chars[position]);
+    if exponent < 0 {
+        result.push('-');
+    } else if chars[position + 1] == '+' {
+        result.push('+');
+    }
+    let digits = exponent.unsigned_abs().to_string();
+    if digits.len() < exponent_zeros {
+        result.push_str(&"0".repeat(exponent_zeros - digits.len()));
+    }
+    result.push_str(&digits);
+    result.push_str(&suffix);
+    Some(result)
+}
+
+/// The text a piece of a scientific format shows: quoted text without its
+/// quotes, escaped characters, and a space for each skip-width placeholder.
+fn scientific_literal(literal: &str) -> String {
+    let mut text = String::with_capacity(literal.len());
+    let mut chars = literal.chars();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '"' => {}
+            '\\' => text.extend(chars.next()),
+            '*' => {
+                chars.next();
+            }
+            _ => text.push(ch),
+        }
+    }
+    replace_skip_width_placeholders(&text)
 }
 
 /// Replace Excel skip-width placeholders (`_` followed by a mimicked
