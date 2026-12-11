@@ -744,3 +744,29 @@ fn test_to_formatted_string_percent_literals(
 ) {
     assert_eq!(expected, to_formatted_string(value, format));
 }
+
+// A single-section format shows the minus sign in front of the whole result,
+// before the text in front of the digits, and no sign when the shown number
+// is zero. Expected values are from Excel.
+#[cfg(test)]
+#[rstest::rstest]
+#[case("-1", "$#,##0.00", "-$1.00")]
+#[case("-1234.5", "€#,##0.00", "-€1,234.50")]
+#[case("-1234.5", "[$€-407]#,##0.00", "-€1,234.50")]
+#[case("-1", r#"$0.00 "USD""#, "-$1.00 USD")]
+#[case("-1", r#""Total: "0.00"#, "-Total: 1.00")]
+#[case("-0.25", r#""Rate: "0.0%"#, "-Rate: 25.0%")]
+#[case("-1", "(0.00)", "-(1.00)")]
+#[case("-0.5", "$#,##0", "-$1")]
+#[case("-1", r#"#,##0.00" €""#, "-1.00 €")]
+#[case("-0.001", "0.00", "0.00")]
+#[case("-0.001", "$#,##0.00", "$0.00")]
+#[case("-0.25", "$#,##0", "$0")]
+#[case("-1", "$0.00;-$0.00", "-$1.00")]
+fn test_to_formatted_string_minus_sign_before_literal_text(
+    #[case] value: &str,
+    #[case] format: &str,
+    #[case] expected: &str,
+) {
+    assert_eq!(expected, to_formatted_string(value, format));
+}
