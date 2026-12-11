@@ -2358,7 +2358,7 @@ impl AdjustmentCoordinate for Chart {
                 root_col_num,
                 offset_col_num,
                 root_row_num,
-                offset_row_num
+                offset_row_num,
             );
             return;
         }
@@ -2383,7 +2383,7 @@ impl AdjustmentCoordinate for Chart {
                 root_col_num,
                 offset_col_num,
                 root_row_num,
-                offset_row_num
+                offset_row_num,
             );
             return;
         }
