@@ -5,7 +5,6 @@ use std::{
         Path,
         PathBuf,
     },
-    string::FromUtf8Error,
 };
 
 use quick_xml::events::attributes::Attribute;
@@ -221,6 +220,7 @@ pub(crate) fn get_attribute(e: &quick_xml::events::BytesStart<'_>, key: &[u8]) -
 }
 
 #[inline]
-pub(crate) fn get_attribute_value(attr: &Attribute) -> Result<String, FromUtf8Error> {
-    String::from_utf8(attr.value.to_vec())
+pub(crate) fn get_attribute_value(attr: &Attribute) -> Result<String, XlsxError> {
+    let escaped = quick_xml::escape::unescape(str::from_utf8(&attr.value)?)?;
+    Ok(escaped.into_owned())
 }

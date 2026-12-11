@@ -38,6 +38,7 @@ zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 hex-literal = "1.1"
+proptest = "1.12"
 rstest = { version = "0.26.1", default-features = false }
 
 [features]
