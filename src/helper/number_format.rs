@@ -620,6 +620,36 @@ fn test_to_formatted_string_elapsed_hours(
     assert_eq!(expected, to_formatted_string(value, format));
 }
 
+// Scientific formats: the mantissa has as many integer digits as the format
+// has placeholders before the point, `#` among several of them makes the
+// exponent a multiple of their count, `E+` always shows the exponent's sign
+// and `E-` only a minus.
+#[cfg(test)]
+#[rstest::rstest]
+#[case("12345.678", "0.00E+00", "1.23E+04")]
+#[case("0.00012", "0.0E+0", "1.2E-4")]
+#[case("0.00012", "0.00E-00", "1.20E-04")]
+#[case("12345", "0.00E-00", "1.23E04")]
+#[case("0", "0.00E+00", "0.00E+00")]
+#[case("-12345.678", "0.00E+00", "-1.23E+04")]
+#[case("-0.000001", "0.00E+00;(0.00E+00)", "(1.00E-06)")]
+#[case("12345", "0E+00", "1E+04")]
+#[case("9.996", "0.00E+00", "1.00E+01")]
+#[case("1E+100", "0.00E+00", "1.00E+100")]
+#[case("12345", "00.0E+0", "12.3E+3")]
+#[case("12345", "##0.0E+0", "12.3E+3")]
+#[case("0.00012", "##0.0E+0", "120.0E-6")]
+#[case("12345", "0.0#E+0", "1.23E+4")]
+#[case("10000", "0.#E+0", "1.E+4")]
+#[case("12345", r#""x "0.00E+00" m""#, "x 1.23E+04 m")]
+fn test_to_formatted_string_scientific(
+    #[case] value: &str,
+    #[case] format: &str,
+    #[case] expected: &str,
+) {
+    assert_eq!(expected, to_formatted_string(value, format));
+}
+
 // [mm] and [ss] show the whole minutes or seconds, and [hh], [mm], [ss] pad
 // to two digits. The seconds are rounded first, as for [h].
 #[cfg(test)]
