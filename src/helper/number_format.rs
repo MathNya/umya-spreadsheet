@@ -620,6 +620,29 @@ fn test_to_formatted_string_elapsed_hours(
     assert_eq!(expected, to_formatted_string(value, format));
 }
 
+// [mm] and [ss] show the whole minutes or seconds, and [hh], [mm], [ss] pad
+// to two digits. The seconds are rounded first, as for [h].
+#[cfg(test)]
+#[rstest::rstest]
+#[case("1.5", "[mm]:ss", "2160:00")]
+#[case("0.0123", "[mm]:ss", "17:43")]
+#[case("0.0123", "[m]:ss", "17:43")]
+#[case("0.001", "[mm]:ss", "01:26")]
+#[case("0.001", "[m]:ss", "1:26")]
+#[case("0.0123", "[ss]", "1063")]
+#[case("0.00001", "[ss]", "01")]
+#[case("0.00001", "[s]", "1")]
+#[case("0.04", "[hh]:mm", "00:57")]
+#[case("1.5", r#"[mm]" min""#, "2160 min")]
+#[case("1.9999999", "[mm]", "2880")]
+fn test_to_formatted_string_elapsed_minutes_and_seconds(
+    #[case] value: &str,
+    #[case] format: &str,
+    #[case] expected: &str,
+) {
+    assert_eq!(expected, to_formatted_string(value, format));
+}
+
 #[test]
 fn test_to_formatted_string_zero_section_with_only_escaped_literals() {
     let format = r"#,##0_);[Red]\(#,##0\);\-\ \ ";
