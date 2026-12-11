@@ -6,7 +6,6 @@ use std::{
 
 use quick_xml::{
     Reader,
-    escape,
     events::Event,
 };
 
@@ -187,7 +186,7 @@ fn read_from_reader<R: io::BufRead>(
             b"headerFooter" => {
                 worksheet
                     .header_footer_mut()
-                    .set_attributes(&mut reader, e);
+                    .set_attributes(&mut reader, e, false);
             }
             b"rowBreaks" => {
                 worksheet
@@ -264,7 +263,7 @@ fn read_from_reader<R: io::BufRead>(
                 if let Some((coor, hyperlink)) = get_hyperlink(
                     e,
                     raw_data_of_worksheet.worksheet_relationships()
-                )? {
+                ) {
                     worksheet.cell_mut(coor).set_hyperlink(hyperlink);
                 }
             }
@@ -279,6 +278,11 @@ fn read_from_reader<R: io::BufRead>(
                     e,
                     raw_data_of_worksheet.worksheet_relationships(),
                 );
+            }
+            b"headerFooter" => {
+                worksheet
+                    .header_footer_mut()
+                    .set_attributes(&mut reader, e, true);
             }
             b"sheetProtection" => {
                 let mut obj = SheetProtection::default();
@@ -488,20 +492,20 @@ where
 fn get_hyperlink(
     e: &quick_xml::events::BytesStart<'_>,
     raw_relationships: Option<&RawRelationships>,
-) -> Result<Option<(CellCoordinates, Hyperlink)>, XlsxError> {
+) -> Option<(CellCoordinates, Hyperlink)> {
     let mut hyperlink = Hyperlink::default();
 
     let reference = get_attribute(e, b"ref").unwrap_or_default().to_uppercase();
     let top_left = reference.split(':').next().unwrap_or_default();
     let (Some(col), Some(row), ..) = index_from_coordinate(top_left) else {
-        return Ok(None);
+        return None;
     };
-    if let Some(v) = get_attribute(e, b"location") {
-        hyperlink.set_url(escape::unescape(&v)?.to_string());
+    if let Some(value) = get_attribute(e, b"location") {
+        hyperlink.set_url(value);
         hyperlink.set_location(true);
     }
-    if let Some(v) = get_attribute(e, b"tooltip") {
-        hyperlink.set_tooltip(escape::unescape(&v)?.to_string());
+    if let Some(value) = get_attribute(e, b"tooltip") {
+        hyperlink.set_tooltip(value);
     }
     if let Some(v) = get_attribute(e, b"r:id") {
         // A dangling r:id (no relationship, or no relationships part at all)
@@ -509,8 +513,8 @@ fn get_hyperlink(
         if let Some(relationship) =
             raw_relationships.and_then(|rels| rels.find_relationship_by_rid(&v))
         {
-            hyperlink.set_url(escape::unescape(relationship.target())?.to_string());
+            hyperlink.set_url(relationship.target());
         }
     }
-    Ok(Some(((col, row).into(), hyperlink)))
+    Some(((col, row).into(), hyperlink))
 }

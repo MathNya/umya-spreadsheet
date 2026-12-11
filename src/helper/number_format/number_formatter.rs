@@ -73,9 +73,12 @@ pub(crate) fn format_as_number(value: f64, format: &str) -> Cow<'_, str> {
             if let (Some(first), Some(last)) = (m.find('0'), m.rfind('0')) {
                 let prefix = replace_skip_width_placeholders(&m[..first]);
                 let suffix = replace_skip_width_placeholders(&m[last + 1..]);
-                if !prefix.is_empty() || !suffix.is_empty() {
-                    value = format!("{prefix}{value}{suffix}");
-                }
+                // Excel shows the minus sign of a single-section format in
+                // front of the whole result, before the text in front of the
+                // digits (`$#,##0.00` shows -1 as -$1.00), and drops it when
+                // the shown number is zero (-0.001 in `0.00` is 0.00).
+                let (sign, digits) = split_shown_sign(&value);
+                value = format!("{sign}{prefix}{digits}{suffix}");
                 attached_affixes = true;
             }
         }
@@ -251,6 +254,17 @@ fn scientific_literal(literal: &str) -> String {
         }
     }
     replace_skip_width_placeholders(&text)
+}
+
+/// Split a formatted number into the minus sign Excel shows and the rest.
+/// The sign is dropped when every digit is zero: the value was rounded to
+/// zero and Excel shows it without a sign.
+fn split_shown_sign(value: &str) -> (&str, &str) {
+    match value.strip_prefix('-') {
+        Some(rest) if rest.bytes().any(|b| matches!(b, b'1'..=b'9')) => ("-", rest),
+        Some(rest) => ("", rest),
+        None => ("", value),
+    }
 }
 
 /// Replace Excel skip-width placeholders (`_` followed by a mimicked

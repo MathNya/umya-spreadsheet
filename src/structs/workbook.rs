@@ -810,7 +810,7 @@ impl Workbook {
     #[inline]
     pub fn add_sheet(&mut self, value: Worksheet) -> Result<&mut Worksheet, XlsxError> {
         let title = value.name();
-        Workbook::check_sheet_name(self, title)?;
+        Workbook::check_sheet_name(self, title, None)?;
         self.work_sheet_collection.push(value);
         Ok(self.work_sheet_collection.last_mut().unwrap())
     }
@@ -864,7 +864,7 @@ impl Workbook {
         sheet_title: S,
     ) -> Result<&mut Worksheet, XlsxError> {
         let v = sheet_title.into();
-        Workbook::check_sheet_name(self, &v)?;
+        Workbook::check_sheet_name(self, &v, None)?;
         let sheet_id = (self.work_sheet_collection.len() + 1).to_string();
         Ok(Workbook::add_new_sheet_crate(self, sheet_id, v.clone()))
     }
@@ -901,7 +901,7 @@ impl Workbook {
         sheet_name: S,
     ) -> Result<(), XlsxError> {
         let sheet_name_str = sheet_name.into();
-        Workbook::check_sheet_name(self, sheet_name_str.as_ref())?;
+        Workbook::check_sheet_name(self, sheet_name_str.as_ref(), Some(index))?;
         self.work_sheet_collection
             .get_mut(index)
             .map(|sheet| {
@@ -912,11 +912,19 @@ impl Workbook {
 
     /// (This method is crate only.)
     /// Check for duplicate sheet name.
-    pub(crate) fn check_sheet_name(&self, value: &str) -> Result<(), XlsxError> {
+    pub(crate) fn check_sheet_name(
+        &self,
+        value: &str,
+        ignore_index: Option<usize>,
+    ) -> Result<(), XlsxError> {
+        let value = value.to_lowercase();
         if self
             .work_sheet_collection
             .iter()
-            .any(|work_sheet| value == work_sheet.name())
+            .enumerate()
+            .any(|(index, work_sheet)| {
+                Some(index) != ignore_index && value == work_sheet.name().to_lowercase()
+            })
         {
             Err(XlsxError::new(XlsxErrorKind::NameDuplicate))
         } else {

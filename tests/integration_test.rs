@@ -3276,3 +3276,27 @@ fn issue_363() {
     let out = std::path::Path::new("./tests/result_files/issue_363.xlsx");
     umya_spreadsheet::writer::xlsx::write(&book, out).unwrap();
 }
+
+#[test]
+fn ampersand_roundtrip() {
+    let mut wb = umya_spreadsheet::new_file();
+
+    let mut property = custom_properties::CustomDocumentProperty::default();
+    property.set_name("R&D").set_value_string("A&B");
+
+    wb.properties_mut()
+        .custom_properties_mut()
+        .add_custom_document_property_list(property);
+
+    let mut bytes = Vec::new();
+    writer::xlsx::write_writer(&wb, &mut bytes).expect("workbook written");
+    let read = reader::xlsx::read_reader(std::io::Cursor::new(bytes), true).expect("workbook read");
+    let custom_property = read
+        .properties()
+        .custom_properties()
+        .custom_document_property_list()
+        .get(0)
+        .expect("custom property exists");
+    assert_eq!(custom_property.value(), "A&B");
+    assert_eq!(custom_property.name(), "R&D");
+}

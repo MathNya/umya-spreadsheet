@@ -90,6 +90,10 @@ pub(crate) fn format_as_date(value: f64, format: &str) -> Cow<'_, str> {
     for (i, block) in blocks.enumerate() {
         let mut block = block.to_string();
         if i % 2 == 0 {
+            // `[h]`, `[mm]` and `[ss]` show the elapsed hours, minutes or
+            // seconds of the value. Put the number in before the codes below
+            // run, or `mm` in `[mm]` would be read as the month.
+            block = replace_elapsed(&block, value);
             for (before, after) in DATE_FORMAT_REPLACEMENTS {
                 block = block.replace(before, after);
             }
@@ -97,10 +101,6 @@ pub(crate) fn format_as_date(value: f64, format: &str) -> Cow<'_, str> {
                 for (before, after) in DATE_FORMAT_REPLACEMENTS_12 {
                     block = block.replace(before, after);
                 }
-            } else if block.contains("[h]") {
-                // when [h]:mm format, the [h] should replace to the elapsed
-                // hours of the value
-                block = block.replace("[h]", &elapsed_hours(value).to_string());
             } else {
                 // 24-hour time format
                 for (before, after) in DATE_FORMAT_REPLACEMENTS_24 {
@@ -123,15 +123,50 @@ pub(crate) fn format_as_date(value: f64, format: &str) -> Cow<'_, str> {
     Cow::Owned(date_obj.strftime(format.as_bytes()).to_string())
 }
 
-/// Whole hours in `value` days for `[h]`. The time is rounded to the second
-/// first, like [`excel_to_date_time_jiff`] does for the minutes and seconds,
-/// so `1.9999999` gives 48 and not 47.
+/// Replace each elapsed-time code of `block` (`[h]`, `[hh]`, `[m]`, `[mm]`,
+/// `[s]`, `[ss]`, lower case) with the whole hours, minutes or seconds in
+/// `value` days, padded with zeros to the number of letters like Excel does.
 #[cfg(feature = "jiff")]
-fn elapsed_hours(value: f64) -> i64 {
+fn replace_elapsed(block: &str, value: f64) -> String {
+    use std::fmt::Write;
+
+    let mut result = String::with_capacity(block.len());
+    let mut rest = block;
+    while let Some(start) = rest.find('[') {
+        result.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        let code = after.find(']').map(|end| &after[..end]).filter(|code| {
+            matches!(code.as_bytes().first(), Some(b'h' | b'm' | b's'))
+                && code.bytes().all(|b| b == code.as_bytes()[0])
+        });
+        if let Some(code) = code {
+            let unit = match code.as_bytes()[0] {
+                b'h' => 3600,
+                b'm' => 60,
+                _ => 1,
+            };
+            let width = code.len();
+            // Writing to a `String` cannot fail.
+            let _ = write!(result, "{:0width$}", elapsed_seconds(value) / unit);
+            rest = &after[code.len() + 1..];
+        } else {
+            result.push('[');
+            rest = after;
+        }
+    }
+    result.push_str(rest);
+    result
+}
+
+/// Whole seconds in `value` days. The time is rounded to the second first,
+/// like [`excel_to_date_time_jiff`] does for the minutes and seconds, so
+/// `1.9999999` gives 48 hours and not 47.
+#[cfg(feature = "jiff")]
+fn elapsed_seconds(value: f64) -> i64 {
     let (_, days, time) = excel_to_date_time_parts(value);
     let seconds: i64 = cast((time * (24.0 * 60.0 * 60.0)).round())
         .expect("this cast should never fail because `time` should be a value between 0 and 1");
-    days * 24 + seconds / 3600
+    days * 24 * 60 * 60 + seconds
 }
 
 /// Replace each `AM/PM` or `A/P` outside quotes with the quoted half that

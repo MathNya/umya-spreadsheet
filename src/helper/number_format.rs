@@ -650,6 +650,29 @@ fn test_to_formatted_string_scientific(
     assert_eq!(expected, to_formatted_string(value, format));
 }
 
+// [mm] and [ss] show the whole minutes or seconds, and [hh], [mm], [ss] pad
+// to two digits. The seconds are rounded first, as for [h].
+#[cfg(test)]
+#[rstest::rstest]
+#[case("1.5", "[mm]:ss", "2160:00")]
+#[case("0.0123", "[mm]:ss", "17:43")]
+#[case("0.0123", "[m]:ss", "17:43")]
+#[case("0.001", "[mm]:ss", "01:26")]
+#[case("0.001", "[m]:ss", "1:26")]
+#[case("0.0123", "[ss]", "1063")]
+#[case("0.00001", "[ss]", "01")]
+#[case("0.00001", "[s]", "1")]
+#[case("0.04", "[hh]:mm", "00:57")]
+#[case("1.5", r#"[mm]" min""#, "2160 min")]
+#[case("1.9999999", "[mm]", "2880")]
+fn test_to_formatted_string_elapsed_minutes_and_seconds(
+    #[case] value: &str,
+    #[case] format: &str,
+    #[case] expected: &str,
+) {
+    assert_eq!(expected, to_formatted_string(value, format));
+}
+
 #[test]
 fn test_to_formatted_string_zero_section_with_only_escaped_literals() {
     let format = r"#,##0_);[Red]\(#,##0\);\-\ \ ";
@@ -768,6 +791,32 @@ fn test_to_formatted_string_percent_negative_section() {
 #[case("0.25", r#"0.0% "up""#, "25.0% up")]
 #[case("1.065", "0%", "107%")]
 fn test_to_formatted_string_percent_literals(
+    #[case] value: &str,
+    #[case] format: &str,
+    #[case] expected: &str,
+) {
+    assert_eq!(expected, to_formatted_string(value, format));
+}
+
+// A single-section format shows the minus sign in front of the whole result,
+// before the text in front of the digits, and no sign when the shown number
+// is zero. Expected values are from Excel.
+#[cfg(test)]
+#[rstest::rstest]
+#[case("-1", "$#,##0.00", "-$1.00")]
+#[case("-1234.5", "€#,##0.00", "-€1,234.50")]
+#[case("-1234.5", "[$€-407]#,##0.00", "-€1,234.50")]
+#[case("-1", r#"$0.00 "USD""#, "-$1.00 USD")]
+#[case("-1", r#""Total: "0.00"#, "-Total: 1.00")]
+#[case("-0.25", r#""Rate: "0.0%"#, "-Rate: 25.0%")]
+#[case("-1", "(0.00)", "-(1.00)")]
+#[case("-0.5", "$#,##0", "-$1")]
+#[case("-1", r#"#,##0.00" €""#, "-1.00 €")]
+#[case("-0.001", "0.00", "0.00")]
+#[case("-0.001", "$#,##0.00", "$0.00")]
+#[case("-0.25", "$#,##0", "$0")]
+#[case("-1", "$0.00;-$0.00", "-$1.00")]
+fn test_to_formatted_string_minus_sign_before_literal_text(
     #[case] value: &str,
     #[case] format: &str,
     #[case] expected: &str,
