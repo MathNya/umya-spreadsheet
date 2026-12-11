@@ -11,8 +11,17 @@ use quick_xml::{
 };
 
 use crate::{
-    reader::driver::xml_read_loop,
+    reader::driver::{
+        get_attribute,
+        set_string_from_xml,
+        xml_read_loop,
+    },
     structs::{
+        BooleanValue,
+        EvenFooter,
+        EvenHeader,
+        FirstFooter,
+        FirstHeader,
         OddFooter,
         OddHeader,
     },
@@ -24,11 +33,83 @@ use crate::{
 
 #[derive(Clone, Default, Debug)]
 pub struct HeaderFooter {
-    odd_header: OddHeader,
-    odd_footer: OddFooter,
+    different_odd_even: BooleanValue,
+    different_first:    BooleanValue,
+    scale_with_doc:     BooleanValue,
+    align_with_margins: BooleanValue,
+    odd_header:         OddHeader,
+    odd_footer:         OddFooter,
+    even_header:        EvenHeader,
+    even_footer:        EvenFooter,
+    first_header:       FirstHeader,
+    first_footer:       FirstFooter,
 }
 
 impl HeaderFooter {
+    /// Whether even pages use `even_header` and `even_footer`
+    /// (`differentOddEven`).
+    #[inline]
+    #[must_use]
+    pub fn different_odd_even(&self) -> bool {
+        self.different_odd_even.value()
+    }
+
+    #[inline]
+    pub fn set_different_odd_even(&mut self, value: bool) -> &mut Self {
+        self.different_odd_even.set_value(value);
+        self
+    }
+
+    /// Whether the first page uses `first_header` and `first_footer`
+    /// (`differentFirst`).
+    #[inline]
+    #[must_use]
+    pub fn different_first(&self) -> bool {
+        self.different_first.value()
+    }
+
+    #[inline]
+    pub fn set_different_first(&mut self, value: bool) -> &mut Self {
+        self.different_first.set_value(value);
+        self
+    }
+
+    /// Whether the header and footer scale with the document
+    /// (`scaleWithDoc`). Defaults to `true`.
+    #[inline]
+    #[must_use]
+    pub fn scale_with_doc(&self) -> bool {
+        if self.scale_with_doc.has_value() {
+            self.scale_with_doc.value()
+        } else {
+            true
+        }
+    }
+
+    #[inline]
+    pub fn set_scale_with_doc(&mut self, value: bool) -> &mut Self {
+        self.scale_with_doc.set_value(value);
+        self
+    }
+
+    /// Whether the header and footer are aligned with the page margins
+    /// (`alignWithMargins`). Defaults to `true`.
+    #[inline]
+    #[must_use]
+    pub fn align_with_margins(&self) -> bool {
+        if self.align_with_margins.has_value() {
+            self.align_with_margins.value()
+        } else {
+            true
+        }
+    }
+
+    #[inline]
+    pub fn set_align_with_margins(&mut self, value: bool) -> &mut Self {
+        self.align_with_margins.set_value(value);
+        self
+    }
+
     #[inline]
     #[must_use]
     pub fn odd_header(&self) -> &OddHeader {
@@ -90,15 +171,107 @@ impl HeaderFooter {
     }
 
     #[inline]
+    #[must_use]
+    pub fn even_header(&self) -> &EvenHeader {
+        &self.even_header
+    }
+
+    #[inline]
+    pub fn even_header_mut(&mut self) -> &mut EvenHeader {
+        &mut self.even_header
+    }
+
+    #[inline]
+    pub fn set_even_header(&mut self, value: EvenHeader) -> &mut Self {
+        self.even_header = value;
+        self
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn even_footer(&self) -> &EvenFooter {
+        &self.even_footer
+    }
+
+    #[inline]
+    pub fn even_footer_mut(&mut self) -> &mut EvenFooter {
+        &mut self.even_footer
+    }
+
+    #[inline]
+    pub fn set_even_footer(&mut self, value: EvenFooter) -> &mut Self {
+        self.even_footer = value;
+        self
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn first_header(&self) -> &FirstHeader {
+        &self.first_header
+    }
+
+    #[inline]
+    pub fn first_header_mut(&mut self) -> &mut FirstHeader {
+        &mut self.first_header
+    }
+
+    #[inline]
+    pub fn set_first_header(&mut self, value: FirstHeader) -> &mut Self {
+        self.first_header = value;
+        self
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn first_footer(&self) -> &FirstFooter {
+        &self.first_footer
+    }
+
+    #[inline]
+    pub fn first_footer_mut(&mut self) -> &mut FirstFooter {
+        &mut self.first_footer
+    }
+
+    #[inline]
+    pub fn set_first_footer(&mut self, value: FirstFooter) -> &mut Self {
+        self.first_footer = value;
+        self
+    }
+
+    #[inline]
     pub(crate) fn has_param(&self) -> bool {
-        self.odd_header.has_param() || self.odd_footer.has_param()
+        self.different_odd_even.has_value()
+            || self.different_first.has_value()
+            || self.scale_with_doc.has_value()
+            || self.align_with_margins.has_value()
+            || self.has_header_or_footer()
+    }
+
+    #[inline]
+    fn has_header_or_footer(&self) -> bool {
+        self.odd_header.has_param()
+            || self.odd_footer.has_param()
+            || self.even_header.has_param()
+            || self.even_footer.has_param()
+            || self.first_header.has_param()
+            || self.first_footer.has_param()
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,
-        _e: &BytesStart,
+        e: &BytesStart,
+        empty_flag: bool,
     ) {
+        set_string_from_xml!(self, e, different_odd_even, "differentOddEven");
+        set_string_from_xml!(self, e, different_first, "differentFirst");
+        set_string_from_xml!(self, e, scale_with_doc, "scaleWithDoc");
+        set_string_from_xml!(self, e, align_with_margins, "alignWithMargins");
+
+        if empty_flag {
+            return;
+        }
+
         xml_read_loop!(
             reader,
             Event::Start(ref e) => {
@@ -108,6 +281,18 @@ impl HeaderFooter {
                 }
                 b"oddFooter" => {
                     self.odd_footer.set_attributes(reader, e);
+                }
+                b"evenHeader" => {
+                    self.even_header.set_attributes(reader, e);
+                }
+                b"evenFooter" => {
+                    self.even_footer.set_attributes(reader, e);
+                }
+                b"firstHeader" => {
+                    self.first_header.set_attributes(reader, e);
+                }
+                b"firstFooter" => {
+                    self.first_footer.set_attributes(reader, e);
                 }
                 _ => (),
                 }
@@ -124,13 +309,45 @@ impl HeaderFooter {
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
         if self.has_param() {
             // headerFooter
-            write_start_tag(writer, "headerFooter", vec![], false);
+            let mut attributes: crate::structs::AttrCollection = Vec::new();
+            if self.different_odd_even.has_value() {
+                attributes
+                    .push(("differentOddEven", self.different_odd_even.value_string()).into());
+            }
+            if self.different_first.has_value() {
+                attributes.push(("differentFirst", self.different_first.value_string()).into());
+            }
+            if self.scale_with_doc.has_value() {
+                attributes.push(("scaleWithDoc", self.scale_with_doc.value_string()).into());
+            }
+            if self.align_with_margins.has_value() {
+                attributes
+                    .push(("alignWithMargins", self.align_with_margins.value_string()).into());
+            }
+
+            if !self.has_header_or_footer() {
+                write_start_tag(writer, "headerFooter", attributes, true);
+                return;
+            }
+            write_start_tag(writer, "headerFooter", attributes, false);
 
             // oddHeader
             self.odd_header().write_to(writer);
 
             // oddFooter
             self.odd_footer().write_to(writer);
+
+            // evenHeader
+            self.even_header().write_to(writer);
+
+            // evenFooter
+            self.even_footer().write_to(writer);
+
+            // firstHeader
+            self.first_header().write_to(writer);
+
+            // firstFooter
+            self.first_footer().write_to(writer);
 
             write_end_tag(writer, "headerFooter");
         }
