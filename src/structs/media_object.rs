@@ -1,9 +1,12 @@
-use sha2::{Digest, Sha256};
+use sha2::{
+    Digest,
+    Sha256,
+};
 
 #[derive(Clone, Hash, PartialEq, Eq)]
 pub(crate) struct MediaPart {
     pub(crate) name: Box<str>,
-    digest: [u8; 32],
+    digest:          [u8; 32],
 }
 
 pub(crate) enum DrawingRelationship<'a> {
@@ -71,7 +74,7 @@ impl MediaObject {
 
     pub(crate) fn media_part(&self) -> MediaPart {
         MediaPart {
-            name: self.name.clone(),
+            name:   self.name.clone(),
             digest: Sha256::digest(&self.data).into(),
         }
     }
@@ -81,7 +84,9 @@ impl MediaObject {
         let part = self.media_part();
         rel_list
             .iter()
-            .position(|rel| matches!(rel, DrawingRelationship::Image { part: target, .. } if *target == part))
+            .position(|rel|{
+                matches!(rel, DrawingRelationship::Image { part: target, .. } if *target == part)
+            })
             .map_or_else(
                 || {
                     rel_list.push(DrawingRelationship::Image {

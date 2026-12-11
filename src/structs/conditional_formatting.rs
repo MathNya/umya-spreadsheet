@@ -157,7 +157,8 @@ impl ConditionalFormatting {
     }
 }
 impl ConditionalFormatting {
-    /// Moves the references in the rule formulas of a conditional format on `sheet_name`.
+    /// Moves the references in the rule formulas of a conditional format on
+    /// `sheet_name`.
     pub(crate) fn adjustment_insert_formulas(
         &mut self,
         sheet_name: &str,
