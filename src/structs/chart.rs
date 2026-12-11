@@ -2354,7 +2354,12 @@ impl AdjustmentCoordinate for Chart {
         offset_row_num: u32,
     ) {
         if let Some(anchor) = &mut self.one_cell_anchor {
-            anchor.adjustment_insert_coordinate(root_col_num, offset_col_num, root_row_num, offset_row_num);
+            anchor.adjustment_insert_coordinate(
+                root_col_num,
+                offset_col_num,
+                root_row_num,
+                offset_row_num
+            );
             return;
         }
         self.two_cell_anchor.as_mut().adjustment_insert_coordinate(
@@ -2374,7 +2379,12 @@ impl AdjustmentCoordinate for Chart {
         offset_row_num: u32,
     ) {
         if let Some(anchor) = &mut self.one_cell_anchor {
-            anchor.adjustment_remove_coordinate(root_col_num, offset_col_num, root_row_num, offset_row_num);
+            anchor.adjustment_remove_coordinate(
+                root_col_num,
+                offset_col_num,
+                root_row_num,
+                offset_row_num
+            );
             return;
         }
         self.two_cell_anchor.as_mut().adjustment_remove_coordinate(
