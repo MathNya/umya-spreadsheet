@@ -97,7 +97,7 @@ pub fn to_formatted_string<S: AsRef<str>, P: AsRef<str>>(value: S, format: P) ->
             return val.to_string();
         }
         Ok(_) if format == NumberingFormat::FORMAT_TEXT => return value.to_string(),
-        Err(_) => return value.to_string(),
+        Err(_) => return format_as_text(&value, &format).unwrap_or_else(|| value.to_string()),
         _ => {}
     }
 
@@ -167,6 +167,54 @@ pub fn to_formatted_string<S: AsRef<str>, P: AsRef<str>>(value: S, format: P) ->
         value = number_formatter::format_as_number(reparsed, &format);
     }
     value.trim().to_string()
+}
+
+/// Format text with the text section of `format`, if it has one: the fourth
+/// section, or the last section when it contains `@`. `@` shows the text, and
+/// literals around it are kept, so `@" 님"` shows 홍길동 as `홍길동 님`.
+/// Without a text section Excel shows text as it is, and `None` is returned.
+fn format_as_text(value: &str, format: &str) -> Option<String> {
+    let sections: Vec<&str> = split(get_section_regex(), format).collect();
+    let section = match sections.as_slice() {
+        [_, _, _, text] => *text,
+        [.., last] if format_codes(last).contains('@') => *last,
+        _ => return None,
+    };
+
+    let mut result = String::with_capacity(section.len() + value.len());
+    let mut chars = section.chars();
+    let mut in_quotes = false;
+    while let Some(ch) = chars.next() {
+        if in_quotes {
+            if ch == '"' {
+                in_quotes = false;
+            } else {
+                result.push(ch);
+            }
+            continue;
+        }
+        match ch {
+            '"' => in_quotes = true,
+            // An escaped character shows as it is. A fill character shows once:
+            // this string formatter has no cell width.
+            '\\' | '*' => result.extend(chars.next()),
+            '_' => {
+                chars.next();
+                result.push(' ');
+            }
+            // Colours and other bracketed codes show nothing.
+            '[' => {
+                for control in chars.by_ref() {
+                    if control == ']' {
+                        break;
+                    }
+                }
+            }
+            '@' => result.push_str(value),
+            _ => result.push(ch),
+        }
+    }
+    Some(result)
 }
 
 /// Decode a section that contains literals but no value placeholder.
@@ -817,6 +865,28 @@ fn test_to_formatted_string_percent_literals(
 #[case("-0.25", "$#,##0", "$0")]
 #[case("-1", "$0.00;-$0.00", "-$1.00")]
 fn test_to_formatted_string_minus_sign_before_literal_text(
+    #[case] value: &str,
+    #[case] format: &str,
+    #[case] expected: &str,
+) {
+    assert_eq!(expected, to_formatted_string(value, format));
+}
+
+// Text is shown with the text section of the format: the fourth section, or a
+// last section that contains `@`. Without one, text is shown as it is.
+#[cfg(test)]
+#[rstest::rstest]
+#[case("홍길동", r#"@" 님""#, "홍길동 님")]
+#[case("abc", r#""<"@">""#, "<abc>")]
+#[case("abc", r#"0;-0;0;"Text: "@"#, "Text: abc")]
+#[case("abc", r#"#,##0;[Red]-#,##0;"-";[Blue]@"#, "abc")]
+#[case("abc", r"0;-0;0;\(@\)", "(abc)")]
+#[case("abc", r"0;-0;0;@_)", "abc ")]
+#[case("abc", r#"0;"@""#, "abc")]
+#[case("abc", "0;-0;0", "abc")]
+#[case("abc", "0.00", "abc")]
+#[case("abc", "@", "abc")]
+fn test_to_formatted_string_text_section(
     #[case] value: &str,
     #[case] format: &str,
     #[case] expected: &str,
