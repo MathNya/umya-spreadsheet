@@ -42,6 +42,11 @@ pub(crate) fn format_as_number(value: f64, format: &str) -> Cow<'_, str> {
             value = format_as_fraction(value.parse::<f64>().unwrap_or(0.0), &format);
         }
     } else {
+        // The placeholders as written (`#` kept), for literal text between
+        // them.
+        let placeholders = square_bracket_regex
+            .replace_all(&format.replace('\\', ""), "")
+            .into_owned();
         value = (value.parse::<f64>().unwrap_or(0.0) / scale).to_string();
         let min_integer_digits = min_integer_digits(&square_bracket_regex.replace_all(&format, ""));
         format = format.replace('#', "0");
@@ -53,7 +58,16 @@ pub(crate) fn format_as_number(value: f64, format: &str) -> Cow<'_, str> {
 
         if number_regex.is_match(&m).unwrap_or(false) {
             let mut item: Vec<String> = Vec::new();
-            for ite in number_regex.captures(&m).ok().flatten().unwrap().iter() {
+            // Read the decimal places past any text between the integer
+            // placeholders (`0-000.00`).
+            let placeholder_run = without_integer_literals(&m);
+            for ite in number_regex
+                .captures(&placeholder_run)
+                .ok()
+                .flatten()
+                .unwrap()
+                .iter()
+            {
                 item.push(ite.unwrap().as_str().to_string());
             }
             value = format_straight_numeric_value(
@@ -78,6 +92,12 @@ pub(crate) fn format_as_number(value: f64, format: &str) -> Cow<'_, str> {
                 // digits (`$#,##0.00` shows -1 as -$1.00), and drops it when
                 // the shown number is zero (-0.001 in `0.00` is 0.00).
                 let (sign, digits) = split_shown_sign(&value);
+                let digits = if use_thousands {
+                    None
+                } else {
+                    place_integer_literals(placeholders.trim(), digits)
+                }
+                .unwrap_or_else(|| digits.to_string());
                 value = format!("{sign}{prefix}{digits}{suffix}");
                 attached_affixes = true;
             }
@@ -103,6 +123,94 @@ pub(crate) fn format_as_number(value: f64, format: &str) -> Cow<'_, str> {
     }
 
     Cow::Owned(value)
+}
+
+/// `format` with the text between its integer `0` placeholders removed, so
+/// `0-000.00` reads as `0000.00`.
+fn without_integer_literals(format: &str) -> String {
+    let Some(first) = format.find('0') else {
+        return format.to_string();
+    };
+    let end = format[first..]
+        .find('.')
+        .map_or(format.len(), |i| first + i);
+    let Some(last) = format[first..end].rfind('0') else {
+        return format.to_string();
+    };
+    let integer: String = format[first..=first + last]
+        .chars()
+        .filter(|&c| c == '0')
+        .collect();
+    format!(
+        "{}{integer}{}",
+        &format[..first],
+        &format[first + last + 1..]
+    )
+}
+
+/// Show the literal text that stands between the integer digit placeholders
+/// of `pattern` in `digits` (the unsigned integer and fraction digits), or
+/// return `None` when the integer placeholders have no text between them.
+///
+/// Excel keeps such text where it stands: `000-0000-0000` shows 1012345678 as
+/// `010-1234-5678` and `#\ #` shows 12 as `1 2`. The digits fill the
+/// placeholders from the right; a `0` with no digit left shows `0`, a `?` a
+/// space and a `#` nothing, and the first placeholder takes every digit that
+/// is left.
+fn place_integer_literals(pattern: &str, digits: &str) -> Option<String> {
+    let is_placeholder = |c: char| matches!(c, '0' | '#' | '?');
+    let start = pattern.find(is_placeholder)?;
+    let end = pattern[start..]
+        .find('.')
+        .map_or(pattern.len(), |i| start + i);
+    let last = pattern[start..end].rfind(is_placeholder)?;
+    let integer_pattern = &pattern[start..=start + last];
+    // Leave fraction formats with a fixed denominator (`# ?/8`) as they are.
+    if integer_pattern.chars().all(is_placeholder) || pattern.contains('/') {
+        return None;
+    }
+    let (integer, fraction) = match digits.split_once('.') {
+        Some((integer, fraction)) => (integer, Some(fraction)),
+        None => (digits, None),
+    };
+    if !integer.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+
+    let mut left: Vec<char> = integer.trim_start_matches('0').chars().collect();
+    let mut placeholders_left = integer_pattern
+        .chars()
+        .filter(|c| is_placeholder(*c))
+        .count();
+    let mut parts: Vec<String> = Vec::new();
+    for c in integer_pattern.chars().rev() {
+        if !is_placeholder(c) {
+            parts.push(c.to_string());
+            continue;
+        }
+        placeholders_left -= 1;
+        let shown: String = if placeholders_left == 0 {
+            left.drain(..).collect()
+        } else {
+            left.pop().map(String::from).unwrap_or_default()
+        };
+        parts.push(if shown.is_empty() {
+            match c {
+                '0' => "0".to_string(),
+                '?' => " ".to_string(),
+                _ => String::new(),
+            }
+        } else {
+            shown
+        });
+    }
+    parts.reverse();
+    let mut result = parts.concat();
+    if let Some(fraction) = fraction {
+        result.push('.');
+        result.push_str(fraction);
+    }
+    Some(result)
 }
 
 /// Format `value` with a scientific format such as `0.00E+00`, `##0.0E+0`

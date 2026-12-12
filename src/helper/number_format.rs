@@ -798,6 +798,31 @@ fn test_to_formatted_string_percent_literals(
     assert_eq!(expected, to_formatted_string(value, format));
 }
 
+// Text between digit placeholders stays where it stands, and the digits fill
+// the placeholders from the right, as in phone and ID number formats (#230).
+// Expected values are from Excel.
+#[cfg(test)]
+#[rstest::rstest]
+#[case("5", "000-000", "000-005")]
+#[case("123456", "000-000", "123-456")]
+#[case("1012345678", "000-0000-0000", "010-1234-5678")]
+#[case("1234567890", "000-00-00000", "123-45-67890")]
+#[case("1234567", "(000) 000-0000", "(000) 123-4567")]
+#[case("1234", "0 0 0 0", "1 2 3 4")]
+#[case("12", r"#\ #", "1 2")]
+#[case("1234", r"0\-000", "1-234")]
+#[case("1234", r#"0"-"000"#, "1-234")]
+#[case("1234", "#-#", "123-4")]
+#[case("1234.5", "0-000.00", "1-234.50")]
+#[case("-1234", "0-000", "-1-234")]
+fn test_to_formatted_string_literals_between_digits(
+    #[case] value: &str,
+    #[case] format: &str,
+    #[case] expected: &str,
+) {
+    assert_eq!(expected, to_formatted_string(value, format));
+}
+
 // A single-section format shows the minus sign in front of the whole result,
 // before the text in front of the digits, and no sign when the shown number
 // is zero. Expected values are from Excel.
