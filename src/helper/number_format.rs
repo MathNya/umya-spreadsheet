@@ -771,6 +771,27 @@ fn test_to_formatted_string_percent_negative_section() {
     assert_eq!("-25.0%", to_formatted_string("-0.25", r"0.0%;\-0.0%"));
 }
 
+// A fraction format shows the closest fraction whose denominator fits its `?`
+// placeholders, as in the built-in formats `# ?/?` and `# ??/??`. Expected
+// values are from Excel.
+#[cfg(test)]
+#[rstest::rstest]
+#[case("3.14159", "# ?/?", "3 1/7")]
+#[case("-3.14159", "# ?/?", "-3 1/7")]
+#[case("2.3333", "# ?/?", "2 1/3")]
+#[case("1.25", "# ?/?", "1 1/4")]
+#[case("3.14159", "# ??/??", "3 14/99")]
+#[case("2.71828", "# ??/??", "2 51/71")]
+#[case("12.34", "# ??/??", "12 17/50")]
+#[case("1.75", "?/?", "7/4")]
+fn test_to_formatted_string_fraction_denominator_digits(
+    #[case] value: &str,
+    #[case] format: &str,
+    #[case] expected: &str,
+) {
+    assert_eq!(expected, to_formatted_string(value, format));
+}
+
 // The percent sign stays where it is in the format, after the text between it
 // and the digits; thousands separators work like in other number formats; an
 // escaped or quoted percent sign is plain text and does not multiply by 100.
