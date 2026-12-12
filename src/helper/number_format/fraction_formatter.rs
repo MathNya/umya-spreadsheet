@@ -1,19 +1,15 @@
 pub(crate) fn format_as_fraction(value: f64, format: &str) -> String {
     let sign = if value < 0f64 { "-" } else { "" };
 
-    let integer_part = value.abs().floor();
-    let decimal_part = (value.abs() % 1f64)
-        .to_string()
-        .replace("0.", "")
-        .parse::<f64>()
-        .unwrap();
-    let decimal_length = decimal_part.to_string().len();
-    let decimal_divisor = 10f64.powi(num_traits::cast(decimal_length).unwrap());
-
-    let gcd = gcd(decimal_part, decimal_divisor);
-
-    let mut adjusted_decimal_part = decimal_part / gcd;
-    let adjusted_decimal_divisor = decimal_divisor / gcd;
+    let (integer_part, mut adjusted_decimal_part, adjusted_decimal_divisor) =
+        closest_fraction(value.abs(), max_denominator(format));
+    let shows_whole_part =
+        format.contains('0') || format.contains('#') || format.starts_with("? ?");
+    if adjusted_decimal_part == 0f64 && shows_whole_part {
+        // The fraction rounds away (1.99 in `# ?/?` shows 2).
+        let sign = if integer_part == 0f64 { "" } else { sign };
+        return format!("{sign}{integer_part}");
+    }
 
     let result: String;
     if format.contains('0') {
@@ -46,7 +42,37 @@ pub(crate) fn format_as_fraction(value: f64, format: &str) -> String {
     result
 }
 
-#[inline]
-fn gcd(a: f64, b: f64) -> f64 {
-    if b == 0f64 { a } else { gcd(b, a % b) }
+/// The largest denominator the format's `?` placeholders after the `/` can
+/// show: 9 for `# ?/?`, 99 for `# ??/??`.
+fn max_denominator(format: &str) -> u32 {
+    let digits = format
+        .split_once('/')
+        .map_or(1, |(_, denominator)| {
+            denominator.chars().take_while(|&c| c == '?').count()
+        })
+        .clamp(1, 4);
+    10u32.pow(u32::try_from(digits).unwrap_or(1)) - 1
+}
+
+/// Split `value` into its whole part and the fraction closest to the rest
+/// whose denominator is at most `max_denominator`, in lowest terms. Excel shows
+/// pi as `3 1/7` in `# ?/?` and `3 14/99` in `# ??/??`.
+fn closest_fraction(value: f64, max_denominator: u32) -> (f64, f64, f64) {
+    let mut integer_part = value.floor();
+    let rest = value - integer_part;
+    let (mut numerator, mut denominator) = (0f64, 1f64);
+    let mut best_error = rest;
+    for candidate in 1..=max_denominator {
+        let candidate = f64::from(candidate);
+        let candidate_numerator = (rest * candidate).round();
+        let error = (rest - candidate_numerator / candidate).abs();
+        if error < best_error - 1e-12 {
+            (numerator, denominator, best_error) = (candidate_numerator, candidate, error);
+        }
+    }
+    if numerator >= denominator {
+        integer_part += 1f64;
+        numerator = 0f64;
+    }
+    (integer_part, numerator, denominator)
 }
