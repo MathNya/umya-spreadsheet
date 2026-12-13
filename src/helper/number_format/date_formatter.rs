@@ -27,11 +27,8 @@ const DATE_FORMAT_REPLACEMENTS: &[(&str, &str)] = &[
     ("mmmm", "%B"),
     // short month name
     ("mmm", "%b"),
-    // mm is minutes if time, but can also be month w/leading zero
-    // so we try to identify times be the inclusion of a : separator in the mask
-    // It isn't perfect, but the best way I know how
-    (":mm", ":%M"),
-    ("mm:", "%M:"),
+    // `m` and `mm` that are minutes were already written as `%-M` and `%M`
+    // by `replace_minutes`, so the ones left here are the month.
     // month leading zero (first)
     ("mm", "MM"),
     // month no leading zero
@@ -79,10 +76,13 @@ pub(crate) fn format_as_date(value: f64, format: &str) -> Cow<'_, str> {
     // OpenOffice.org uses upper-case number formats, e.g. 'YYYY', convert to
     // lower-case;    but we don't want to change any quoted strings
     let re = compile_regex!(r#"(?:^|")([^"]*)(?:$|")"#);
-    let mut format = re.replace_all(&format, |caps: &Captures| {
+    let format = re.replace_all(&format, |caps: &Captures| {
         let caps_string = caps.get(0).unwrap().as_str();
         caps_string.to_lowercase()
     });
+
+    // Tell the minutes from the month before the codes are replaced below.
+    let mut format: Cow<'_, str> = Cow::Owned(replace_minutes(&format));
 
     // Only process the non-quoted blocks for date format characters
     let blocks = format.split('"');
@@ -201,4 +201,121 @@ fn replace_am_pm(format: &str, is_pm: bool) -> (String, bool) {
         rest = &rest[ch.len_utf8()..];
     }
     (result, found)
+}
+
+/// Write each `m` or `mm` of `format` (lower case) that Excel reads as
+/// minutes as `%-M` or `%M`, and leave the ones that are the month.
+///
+/// Excel reads `m` and `mm` as minutes when they come after an hour code
+/// (`h`, `[h]`), or after a second code that is not already the seconds of
+/// earlier minutes, with only date codes or literal text in between
+/// (`h "h" mm`, `hhmm`, `h yyyy mm`, `ss mm`), or when the next code is a
+/// second code (`mm ss`, `m "x" s`). That hour or second is then used up, so
+/// in `h:mm mm` the second `mm` is the month again. `mmm` and longer are
+/// always the month name.
+#[cfg(feature = "jiff")]
+fn replace_minutes(format: &str) -> String {
+    #[derive(Clone, Copy, PartialEq)]
+    enum Code {
+        Hour,
+        Minute,
+        Second,
+        // `m` or `mm`: the month unless it turns out to be minutes.
+        MonthOrMinute,
+        // Any other date code: year, day, era, month name.
+        Date,
+    }
+
+    let mut codes: Vec<(Code, usize, usize)> = Vec::new();
+    let mut chars = format.char_indices().peekable();
+    while let Some((start, ch)) = chars.next() {
+        match ch {
+            '"' => {
+                for (_, c) in chars.by_ref() {
+                    if c == '"' {
+                        break;
+                    }
+                }
+            }
+            '\\' | '_' | '*' => {
+                chars.next();
+            }
+            '[' => {
+                let mut inner = String::new();
+                for (_, c) in chars.by_ref() {
+                    if c == ']' {
+                        break;
+                    }
+                    inner.push(c);
+                }
+                let first = inner.chars().next();
+                if inner.chars().all(|c| Some(c) == first) {
+                    match first {
+                        Some('h') => codes.push((Code::Hour, start, start)),
+                        Some('m') => codes.push((Code::Minute, start, start)),
+                        Some('s') => codes.push((Code::Second, start, start)),
+                        _ => {}
+                    }
+                }
+            }
+            'h' | 'm' | 's' | 'y' | 'd' | 'e' | 'g' | 'b' => {
+                let mut end = start + 1;
+                while let Some(&(i, c)) = chars.peek() {
+                    if c != ch {
+                        break;
+                    }
+                    end = i + 1;
+                    chars.next();
+                }
+                let code = match ch {
+                    'h' => Code::Hour,
+                    's' => Code::Second,
+                    'm' if end - start <= 2 => Code::MonthOrMinute,
+                    _ => Code::Date,
+                };
+                codes.push((code, start, end));
+            }
+            _ => {}
+        }
+    }
+
+    let mut minutes: Vec<(usize, usize)> = Vec::new();
+    // An hour or second code that has no minutes next to it yet.
+    let mut waiting = false;
+    let mut last_time: Option<Code> = None;
+    for (i, &(code, start, end)) in codes.iter().enumerate() {
+        match code {
+            Code::Hour => {
+                waiting = true;
+                last_time = Some(Code::Hour);
+            }
+            Code::Second => {
+                waiting = last_time != Some(Code::Minute);
+                last_time = Some(Code::Second);
+            }
+            Code::Minute => {
+                waiting = false;
+                last_time = Some(Code::Minute);
+            }
+            Code::MonthOrMinute => {
+                let second_next = matches!(codes.get(i + 1), Some((Code::Second, _, _)));
+                if waiting || second_next {
+                    minutes.push((start, end));
+                    waiting = false;
+                    last_time = Some(Code::Minute);
+                }
+            }
+            Code::Date => {}
+        }
+    }
+
+    let mut result = String::with_capacity(format.len() + minutes.len());
+    let mut done = 0;
+    for (start, end) in minutes {
+        result.push_str(&format[done..start]);
+        result.push_str(if end - start == 1 { "%-M" } else { "%M" });
+        done = end;
+    }
+    result.push_str(&format[done..]);
+    result
 }

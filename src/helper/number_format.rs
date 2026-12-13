@@ -673,6 +673,49 @@ fn test_to_formatted_string_elapsed_minutes_and_seconds(
     assert_eq!(expected, to_formatted_string(value, format));
 }
 
+// `m` and `mm` are minutes after an hour code, or after a second code that
+// has no minutes yet, even with text or date codes in between, and before a
+// second code. Otherwise they are the month, also next to a `:`. Expected
+// values are from Excel.
+#[cfg(test)]
+#[rstest::rstest]
+#[case("45000.51", r#"h "h" mm "m""#, "12 h 14 m")]
+#[case("45000.0423", r#"h"h"mm"m""#, "1h00m")]
+#[case("45000.51", "hhmm", "1214")]
+#[case("45000.51", "hh mm", "12 14")]
+#[case("45000.51", "h.mm", "12.14")]
+#[case("45000.51", "h:m", "12:14")]
+#[case("45000.0423", "h:m", "1:0")]
+#[case("45000.51", "m:ss", "14:24")]
+#[case("45000.51", "mm.ss", "14.24")]
+#[case("45000.51", r#"mm"x"ss"#, "14x24")]
+#[case("45000.51", "ss mm", "24 14")]
+#[case("45000.51", "h yyyy mm", "12 2023 14")]
+#[case("45000.51", "h mmm mm", "12 Mar 14")]
+#[case("45000.51", r#"h "mm" mm"#, "12 mm 14")]
+#[case("45000.51", "hh mm A/P", "12 14 P")]
+#[case("45000.51", "[h] mm", "1080012 14")]
+#[case(
+    "45000.51",
+    r#"yyyy"年"m"月"d"日" h"時"m"分""#,
+    "2023年3月15日 12時14分"
+)]
+#[case("45000.51", "h mm mm", "12 14 03")]
+#[case("45000.51", "hh:mm mm", "12:14 03")]
+#[case("45000.51", "mm:ss mm", "14:24 03")]
+#[case("45000.51", "[mm]:ss mm", "64800734:24 03")]
+#[case("45000.51", "dd mm h:mm", "15 03 12:14")]
+#[case("45000.51", "mm dd ss", "03 15 24")]
+#[case("45000.51", "yyyy:mm:dd", "2023:03:15")]
+#[case("45000.51", "dd:mm", "15:03")]
+fn test_to_formatted_string_minutes_or_month(
+    #[case] value: &str,
+    #[case] format: &str,
+    #[case] expected: &str,
+) {
+    assert_eq!(expected, to_formatted_string(value, format));
+}
+
 #[test]
 fn test_to_formatted_string_zero_section_with_only_escaped_literals() {
     let format = r"#,##0_);[Red]\(#,##0\);\-\ \ ";
