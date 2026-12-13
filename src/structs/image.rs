@@ -178,13 +178,15 @@ impl Image {
     ) {
         let mut picture = Picture::default();
         // filename and filedata.
+        let mut image = MediaObject::default();
+        image
+            .set_image_name(image_name)
+            .set_image_data(bytes.into());
         picture
             .blip_fill_mut()
             .blip_mut()
             .set_cstate("print")
-            .image_mut()
-            .set_image_name(image_name)
-            .set_image_data(bytes.into());
+            .set_image(image);
 
         // name
         picture
@@ -360,46 +362,61 @@ impl Image {
     pub(crate) fn media_object(&self) -> Vec<&MediaObject> {
         let mut result: Vec<&MediaObject> = Vec::new();
         if let Some(anchor) = self.two_cell_anchor() {
-            if let Some(v) = anchor.picture() {
-                result.push(v.blip_fill().blip().image());
+            if let Some(v) = anchor.picture()
+                && let Some(image) = v.blip_fill().blip().image()
+            {
+                result.push(image);
             }
             if let Some(v) = anchor.shape()
                 && let Some(bf) = v.shape_properties().blip_fill()
+                && let Some(image) = bf.blip().image()
             {
-                result.push(bf.blip().image());
+                result.push(image);
             }
             if let Some(v) = anchor.connection_shape()
                 && let Some(bf) = v.shape_properties().blip_fill()
+                && let Some(image) = bf.blip().image()
             {
-                result.push(bf.blip().image());
+                result.push(image);
             }
             if let Some(v) = anchor.group_shape() {
                 for pic in v.picture_collection() {
-                    result.push(pic.blip_fill().blip().image());
+                    if let Some(image) = pic.blip_fill().blip().image() {
+                        result.push(image);
+                    }
                 }
                 for shp in v.shape_collection() {
-                    if let Some(bf) = shp.shape_properties().blip_fill() {
-                        result.push(bf.blip().image());
+                    if let Some(bf) = shp.shape_properties().blip_fill()
+                        && let Some(image) = bf.blip().image()
+                    {
+                        result.push(image);
                     }
                 }
             }
         }
         if let Some(anchor) = self.one_cell_anchor() {
-            if let Some(v) = anchor.picture() {
-                result.push(v.blip_fill().blip().image());
+            if let Some(v) = anchor.picture()
+                && let Some(image) = v.blip_fill().blip().image()
+            {
+                result.push(image);
             }
             if let Some(v) = anchor.shape()
                 && let Some(bf) = v.shape_properties().blip_fill()
+                && let Some(image) = bf.blip().image()
             {
-                result.push(bf.blip().image());
+                result.push(image);
             }
             if let Some(v) = anchor.group_shape() {
                 for pic in v.picture_collection() {
-                    result.push(pic.blip_fill().blip().image());
+                    if let Some(image) = pic.blip_fill().blip().image() {
+                        result.push(image);
+                    }
                 }
                 for shp in v.shape_collection() {
-                    if let Some(bf) = shp.shape_properties().blip_fill() {
-                        result.push(bf.blip().image());
+                    if let Some(bf) = shp.shape_properties().blip_fill()
+                        && let Some(image) = bf.blip().image()
+                    {
+                        result.push(image);
                     }
                 }
             }

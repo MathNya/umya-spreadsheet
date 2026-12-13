@@ -164,7 +164,7 @@ impl BlipFill {
                 match e.name().into_inner() {
                     b"a:blip" => {
                         self.blip
-                            .set_attributes(reader, e, drawing_relationships.unwrap(), false);
+                            .set_attributes(reader, e, drawing_relationships, false);
                         }
                     b"a:stretch" => {
                         self.stretch.set_attributes(reader, e);
@@ -176,7 +176,7 @@ impl BlipFill {
                 match e.name().into_inner() {
                     b"a:blip" => {
                         self.blip
-                            .set_attributes(reader, e, drawing_relationships.unwrap(), true);
+                            .set_attributes(reader, e, drawing_relationships, true);
                         }
                     b"a:srcRect" => {
                         let mut source_rectangle = SourceRectangle::default();
