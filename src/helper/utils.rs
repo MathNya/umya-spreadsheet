@@ -1,8 +1,8 @@
 #![allow(unused_imports)]
 
 use std::fmt::Write as _;
-
 use md5::Digest as _;
+use crate::XlsxErrorContext as _;
 
 pub(crate) fn md5_hash(input: impl AsRef<[u8]>) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
@@ -16,21 +16,23 @@ pub(crate) fn md5_hash(input: impl AsRef<[u8]>) -> String {
     output
 }
 
-pub(crate) fn unescape_xml_text(e: &quick_xml::events::BytesText<'_>) -> String {
-    let decoded = e.decode().unwrap();
+pub(crate) fn unescape_xml_text(e: &quick_xml::events::BytesText<'_>) -> crate::Result<String> {
+    let decoded = e.decode().context("failed to decode xml text")?;
     let mut remaining = decoded.as_ref();
     let mut output = String::with_capacity(remaining.len());
     // read_text_into retains XML markup. CDATA contains literal characters,
     // including ampersands that must neither be decoded nor rejected.
     while let Some(start) = remaining.find("<![CDATA[") {
-        output.push_str(&quick_xml::escape::unescape(&remaining[..start]).unwrap());
-        let content = &remaining[start + 9..];
-        let end = content.find("]]>").expect("unterminated CDATA section");
+        output.push_str(&quick_xml::escape::unescape(&remaining[..start])?);
+        // TODO (c-git): Investigate magic number and document reason provide a more descriptive context message
+        let content = &remaining.get(start + 9..).context("failed to index to start of CDATA")?;
+        let end = content.find("]]>").context("unterminated CDATA section")?;
         output.push_str(&content[..end]);
-        remaining = &content[end + 3..];
+        // TODO (c-git): Investigate magic number and document reason provide a more descriptive context message
+        remaining = content.get(end + 3..).context("failed to index past end of CDATA")?;
     }
-    output.push_str(&quick_xml::escape::unescape(remaining).unwrap());
-    output
+    output.push_str(&quick_xml::escape::unescape(remaining).with_context(||format!("failed to unescape: \"{remaining}]\""))?);
+    Ok(output)
 }
 
 /// Whether XML 1.0 forbids `c`: the control characters other than tab, line
