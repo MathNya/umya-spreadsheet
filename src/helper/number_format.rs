@@ -823,3 +823,18 @@ fn test_to_formatted_string_minus_sign_before_literal_text(
 ) {
     assert_eq!(expected, to_formatted_string(value, format));
 }
+
+#[test]
+fn test_to_formatted_string_optional_decimal_digits() {
+    // `#` after the decimal point shows a digit only when it is not a
+    // trailing zero; `0` always shows one.
+    assert_eq!("1.5", to_formatted_string("1.5", "0.###"));
+    assert_eq!("3.142", to_formatted_string("3.14159", "0.###"));
+    assert_eq!("1.", to_formatted_string("1", "0.###"));
+    assert_eq!("12.35", to_formatted_string("12.345", "#.##"));
+    assert_eq!("12.3", to_formatted_string("12.3", "#.##"));
+    assert_eq!("1.50", to_formatted_string("1.5", "0.00#"));
+    assert_eq!("1.502", to_formatted_string("1.5021", "0.00#"));
+    assert_eq!("1,234.5", to_formatted_string("1234.5", "#,##0.##"));
+    assert_eq!("1.50", to_formatted_string("1.5", "0.00"));
+}

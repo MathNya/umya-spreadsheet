@@ -44,6 +44,8 @@ pub(crate) fn format_as_number(value: f64, format: &str) -> Cow<'_, str> {
     } else {
         value = (value.parse::<f64>().unwrap_or(0.0) / scale).to_string();
         let min_integer_digits = min_integer_digits(&square_bracket_regex.replace_all(&format, ""));
+        let min_fraction_digits =
+            min_fraction_digits(&square_bracket_regex.replace_all(&format, ""));
         format = format.replace('#', "0");
         format = format.replace('\\', "");
         format = format.replace("[$-.*]", "");
@@ -62,6 +64,7 @@ pub(crate) fn format_as_number(value: f64, format: &str) -> Cow<'_, str> {
                 &item,
                 use_thousands,
                 min_integer_digits,
+                min_fraction_digits,
                 r"(0+)(\.?)(0*)",
             );
 
@@ -296,12 +299,31 @@ fn min_integer_digits(format: &str) -> usize {
         .count()
 }
 
+/// The number of `0`s after the decimal point of a format, which Excel always
+/// fills in; a `#` (or `?`) there only shows a digit that is not a trailing
+/// zero, so `0.###` shows 1.5 as `1.5` and `#.##` shows 1 as `1.`.
+fn min_fraction_digits(format: &str) -> usize {
+    let Some(start) = format.find(['0', '#', '?']) else {
+        return 0;
+    };
+    let rest = &format[start..];
+    let rest = rest.trim_start_matches(['0', '#', '?', ',']);
+    rest.strip_prefix('.').map_or(0, |fraction| {
+        fraction
+            .chars()
+            .take_while(|c| matches!(c, '0' | '#' | '?'))
+            .filter(|&c| c == '0')
+            .count()
+    })
+}
+
 fn format_straight_numeric_value(
     value: &str,
     _format: &str,
     matches: &[String],
     use_thousands: bool,
     min_integer_digits: usize,
+    min_fraction_digits: usize,
     _number_regex: &str,
 ) -> String {
     let empty = String::new();
@@ -311,7 +333,15 @@ fn format_straight_numeric_value(
     // format's fractional width. Work on the decimal string directly:
     // routing ties back through binary floats corrupts them
     // (39.105 * 100 = 3910.4999… would round down).
-    let value = round_decimal_string(value, right.len());
+    let mut value = round_decimal_string(value, right.len());
+    // Drop the trailing zeros that only `#` placeholders cover; the decimal
+    // point stays even when no digit is left after it (`#.##` shows 1 as `1.`).
+    if let Some(point) = value.find('.') {
+        let keep = point + 1 + min_fraction_digits;
+        while value.len() > keep && value.ends_with('0') {
+            value.pop();
+        }
+    }
     let (sign, digits) = value.split_at(usize::from(value.starts_with('-')));
     let integer_len = digits.find('.').unwrap_or(digits.len());
     let value = if integer_len < min_integer_digits {
