@@ -2,6 +2,7 @@ use std::{
     borrow::Cow,
     error::Error as StdError,
     fmt,
+    panic::Location,
     str::FromStr,
 };
 
@@ -298,6 +299,10 @@ impl StdError for XlsxError {
 pub(crate) trait XlsxErrorContext<T> {
     fn context<C: Into<ErrorMessage>>(self, message: C) -> crate::Result<T>;
     fn with_context<C: Into<ErrorMessage>, F: FnOnce() -> C>(self, f: F) -> crate::Result<T>;
+    #[track_caller]
+    fn with_context_at<C: Into<ErrorMessage>, F: FnOnce() -> C>(self, f: F) -> crate::Result<T>;
+    // Didn't add `context_at` because I couldn't figure out a way to do it
+    // without calling format! and didn't want to hide the cost
 }
 
 impl<T, E> XlsxErrorContext<T> for Result<T, E>
@@ -323,6 +328,14 @@ where
             Err(_) => self.context(f()),
         }
     }
+
+    #[track_caller]
+    fn with_context_at<C: Into<ErrorMessage>, F: FnOnce() -> C>(self, f: F) -> crate::Result<T> {
+        match self {
+            Ok(value) => Ok(value),
+            Err(_) => self.context(append_location_to_error_message(f())),
+        }
+    }
 }
 
 impl<T> XlsxErrorContext<T> for Option<T> {
@@ -336,6 +349,26 @@ impl<T> XlsxErrorContext<T> for Option<T> {
             None => None.context(f()),
         }
     }
+
+    #[track_caller]
+    fn with_context_at<C: Into<ErrorMessage>, F: FnOnce() -> C>(self, f: F) -> crate::Result<T> {
+        match self {
+            Some(value) => Ok(value),
+            None => None.context(append_location_to_error_message(f())),
+        }
+    }
+}
+
+#[track_caller]
+fn append_location_to_error_message(message: impl Into<ErrorMessage>) -> String {
+    let loc = Location::caller();
+    format!(
+        "{} ({}:{}:{})",
+        message.into(),
+        loc.file(),
+        loc.line(),
+        loc.column()
+    )
 }
 
 #[cfg(test)]
