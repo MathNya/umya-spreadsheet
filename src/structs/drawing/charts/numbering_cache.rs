@@ -59,17 +59,17 @@ impl NumberingCache {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         xml_read_loop!(
             reader,
             Event::Start(ref e) => {
                 if e.name().0 == b"c:formatCode" {
-                    self.format_code.set_attributes(reader, e);
+                    self.format_code.set_attributes(reader, e)?;
                 }
             },
             Event::End(ref e) => {
                if e.name().0 == b"c:numCache" {
-                   return;
+                   return Ok(());
                }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "c:numCache"),

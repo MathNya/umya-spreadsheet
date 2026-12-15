@@ -7,6 +7,7 @@ use quick_xml::{
 };
 
 use crate::{
+    XlsxErrorContext as _,
     structs::TrueFalseBlankValue,
     writer::driver::{
         write_end_tag,
@@ -46,14 +47,17 @@ impl AutoSizePicture {
         reader: &mut Reader<R>,
         e: &BytesStart,
         empty_flag: bool,
-    ) {
+    ) -> crate::Result<()> {
         if empty_flag {
-            return;
+            return Ok(());
         }
         let mut buf = Vec::new();
         let text = reader.read_text_into(e.name(), &mut buf).unwrap();
-        self.value
-            .set_value_string(crate::helper::utils::unescape_xml_text(&text));
+        self.value.set_value_string(
+            crate::helper::utils::unescape_xml_text(&text)
+                .context("failed to unescape xml text")?,
+        );
+        Ok(())
     }
 
     #[inline]

@@ -262,14 +262,14 @@ impl HeaderFooter {
         reader: &mut Reader<R>,
         e: &BytesStart,
         empty_flag: bool,
-    ) {
+    ) -> crate::Result<()> {
         set_string_from_xml!(self, e, different_odd_even, "differentOddEven");
         set_string_from_xml!(self, e, different_first, "differentFirst");
         set_string_from_xml!(self, e, scale_with_doc, "scaleWithDoc");
         set_string_from_xml!(self, e, align_with_margins, "alignWithMargins");
 
         if empty_flag {
-            return;
+            return Ok(());
         }
 
         xml_read_loop!(
@@ -277,29 +277,29 @@ impl HeaderFooter {
             Event::Start(ref e) => {
                 match e.name().into_inner() {
                 b"oddHeader" => {
-                    self.odd_header.set_attributes(reader, e);
+                    self.odd_header.set_attributes(reader, e)?;
                 }
                 b"oddFooter" => {
-                    self.odd_footer.set_attributes(reader, e);
+                    self.odd_footer.set_attributes(reader, e)?;
                 }
                 b"evenHeader" => {
-                    self.even_header.set_attributes(reader, e);
+                    self.even_header.set_attributes(reader, e)?;
                 }
                 b"evenFooter" => {
-                    self.even_footer.set_attributes(reader, e);
+                    self.even_footer.set_attributes(reader, e)?;
                 }
                 b"firstHeader" => {
-                    self.first_header.set_attributes(reader, e);
+                    self.first_header.set_attributes(reader, e)?;
                 }
                 b"firstFooter" => {
-                    self.first_footer.set_attributes(reader, e);
+                    self.first_footer.set_attributes(reader, e)?;
                 }
                 _ => (),
                 }
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"headerFooter" {
-                    return
+                    return Ok(())
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "headerFooter")

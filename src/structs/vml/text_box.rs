@@ -7,6 +7,7 @@ use quick_xml::{
 };
 
 use crate::{
+    XlsxErrorContext,
     reader::driver::{
         get_attribute,
         set_string_from_xml,
@@ -72,14 +73,16 @@ impl TextBox {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         set_string_from_xml!(self, e, style, "style");
         let mut buf = Vec::new();
         reader.config_mut().check_end_names = false;
         let text = crate::helper::utils::unescape_xml_text(
             &reader.read_text_into(e.name(), &mut buf).unwrap(),
-        );
+        )
+        .context("failed to unescape xml")?;
         self.set_innder(text);
+        Ok(())
     }
 
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {

@@ -23,7 +23,7 @@ pub(crate) fn read(worksheet: &mut Worksheet, drawing_file: &RawFile) -> Result<
         Event::Start(ref e) => {
             if e.name().into_inner() ==  b"threadedComment" {
                 let mut obj = ThreadedComment::default();
-                obj.set_attributes(&mut reader, e);
+                obj.set_attributes(&mut reader, e)?;
                 worksheet.add_threaded_comments(obj);
             }
         },

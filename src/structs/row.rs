@@ -239,7 +239,7 @@ impl Row {
         stylesheet: &Stylesheet,
         formula_shared_list: &mut HashMap<u32, (String, Vec<FormulaToken>)>,
         empty_flag: bool,
-    ) {
+    ) -> crate::Result<()> {
         set_string_from_xml!(self, e, row_num, "r");
         set_string_from_xml!(self, e, height, "ht");
         set_string_from_xml!(self, e, thick_top, "thickTop");
@@ -259,7 +259,7 @@ impl Row {
         }
 
         if empty_flag {
-            return;
+            return Ok(());
         }
 
         xml_read_loop!(
@@ -274,7 +274,7 @@ impl Row {
                         stylesheet,
                         true,
                         formula_shared_list
-                    );
+                    )?;
                     cells.set_fast(obj);
                 }
             },
@@ -288,13 +288,13 @@ impl Row {
                         stylesheet,
                         false,
                         formula_shared_list
-                    );
+                    )?;
                     cells.set_fast(obj);
                 }
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"row" {
-                    return
+                    return Ok(())
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "row")

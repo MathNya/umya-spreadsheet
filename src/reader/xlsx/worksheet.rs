@@ -139,7 +139,7 @@ fn read_from_reader<R: io::BufRead>(
                     stylesheet,
                     &mut formula_shared_list,
                     false,
-                );
+                )?;
                 worksheet.set_row_dimension(obj);
             }
             b"autoFilter" => {
@@ -159,17 +159,17 @@ fn read_from_reader<R: io::BufRead>(
             }
             b"conditionalFormatting" => {
                 let mut obj = ConditionalFormatting::default();
-                obj.set_attributes(&mut reader, e, stylesheet.differential_formats());
+                obj.set_attributes(&mut reader, e, stylesheet.differential_formats())?;
                 worksheet.add_conditional_formatting_collection(obj);
             }
             b"dataValidations" => {
                 let mut obj = DataValidations::default();
-                obj.set_attributes(&mut reader, e);
+                obj.set_attributes(&mut reader, e)?;
                 worksheet.set_data_validations(obj);
             }
             b"x14:dataValidations" => {
                 let mut obj = DataValidations2010::default();
-                obj.set_attributes(&mut reader, e);
+                obj.set_attributes(&mut reader, e)?;
                 worksheet.set_data_validations_2010(obj);
             }
             b"oleObjects" => {
@@ -180,13 +180,13 @@ fn read_from_reader<R: io::BufRead>(
                         "worksheet relationships for oleObjects",
                     )
                 })?;
-                obj.set_attributes(&mut reader, e, relationships);
+                obj.set_attributes(&mut reader, e, relationships)?;
                 worksheet.set_ole_objects(obj);
             }
             b"headerFooter" => {
                 worksheet
                     .header_footer_mut()
-                    .set_attributes(&mut reader, e, false);
+                    .set_attributes(&mut reader, e, false)?;
             }
             b"rowBreaks" => {
                 worksheet
@@ -246,7 +246,7 @@ fn read_from_reader<R: io::BufRead>(
                     stylesheet,
                     &mut formula_shared_list,
                     true,
-                );
+                )?;
                 worksheet.set_row_dimension(obj);
             }
             b"autoFilter" => {
@@ -282,7 +282,7 @@ fn read_from_reader<R: io::BufRead>(
             b"headerFooter" => {
                 worksheet
                     .header_footer_mut()
-                    .set_attributes(&mut reader, e, true);
+                    .set_attributes(&mut reader, e, true)?;
             }
             b"sheetProtection" => {
                 let mut obj = SheetProtection::default();
@@ -347,7 +347,7 @@ fn read_lite_from_reader<R: io::BufRead>(
                     stylesheet,
                     &mut formula_shared_list,
                     false,
-                );
+                )?;
             }
         },
         Event::Empty(ref e) => {
@@ -361,7 +361,7 @@ fn read_lite_from_reader<R: io::BufRead>(
                     stylesheet,
                     &mut formula_shared_list,
                     true,
-                );
+                )?;
             }
         },
         Event::Eof => break,
@@ -454,7 +454,7 @@ where
                     stylesheet,
                     true,
                     formula_shared_list,
-                );
+                )?;
                 callback(&obj);
             }
         },
@@ -468,7 +468,7 @@ where
                     stylesheet,
                     false,
                     formula_shared_list,
-                );
+                )?;
                 callback(&obj);
             }
         },

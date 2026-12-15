@@ -1,7 +1,9 @@
 #![allow(unused_imports)]
 
 use std::fmt::Write as _;
+
 use md5::Digest as _;
+
 use crate::XlsxErrorContext as _;
 
 pub(crate) fn md5_hash(input: impl AsRef<[u8]>) -> String {
@@ -24,14 +26,23 @@ pub(crate) fn unescape_xml_text(e: &quick_xml::events::BytesText<'_>) -> crate::
     // including ampersands that must neither be decoded nor rejected.
     while let Some(start) = remaining.find("<![CDATA[") {
         output.push_str(&quick_xml::escape::unescape(&remaining[..start])?);
-        // TODO (c-git): Investigate magic number and document reason provide a more descriptive context message
-        let content = &remaining.get(start + 9..).context("failed to index to start of CDATA")?;
+        // TODO (c-git): Investigate magic number and document reason provide a
+        // more descriptive context message
+        let content = &remaining
+            .get(start + 9..)
+            .context("failed to index to start of CDATA")?;
         let end = content.find("]]>").context("unterminated CDATA section")?;
         output.push_str(&content[..end]);
-        // TODO (c-git): Investigate magic number and document reason provide a more descriptive context message
-        remaining = content.get(end + 3..).context("failed to index past end of CDATA")?;
+        // TODO (c-git): Investigate magic number and document reason provide a
+        // more descriptive context message
+        remaining = content
+            .get(end + 3..)
+            .context("failed to index past end of CDATA")?;
     }
-    output.push_str(&quick_xml::escape::unescape(remaining).with_context(||format!("failed to unescape: \"{remaining}]\""))?);
+    output.push_str(
+        &quick_xml::escape::unescape(remaining)
+            .with_context(|| format!("failed to unescape: \"{remaining}]\""))?,
+    );
     Ok(output)
 }
 

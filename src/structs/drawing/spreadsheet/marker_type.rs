@@ -11,6 +11,7 @@ use quick_xml::{
 };
 
 use crate::{
+    XlsxErrorContext as _,
     helper::coordinate::{
         adjustment_insert_coordinate,
         adjustment_remove_coordinate,
@@ -146,7 +147,7 @@ impl MarkerType {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         let mut buf = Vec::new();
         loop {
             match reader.read_event_into(&mut buf) {
@@ -155,34 +156,38 @@ impl MarkerType {
                         let mut buf = Vec::new();
                         let text = crate::helper::utils::unescape_xml_text(
                             &reader.read_text_into(e.name(), &mut buf).unwrap(),
-                        );
+                        )
+                        .context("failed to unescape `col`")?;
                         self.col = text.parse::<u32>().unwrap();
                     }
                     b"xdr:colOff" | b"colOff" => {
                         let mut buf = Vec::new();
                         let text = crate::helper::utils::unescape_xml_text(
                             &reader.read_text_into(e.name(), &mut buf).unwrap(),
-                        );
+                        )
+                        .context("failed to unescape `colOff`")?;
                         self.col_off = text.parse::<i32>().unwrap();
                     }
                     b"xdr:row" | b"row" => {
                         let mut buf = Vec::new();
                         let text = crate::helper::utils::unescape_xml_text(
                             &reader.read_text_into(e.name(), &mut buf).unwrap(),
-                        );
+                        )
+                        .context("failed to unescape `row`")?;
                         self.row = text.parse::<u32>().unwrap();
                     }
                     b"xdr:rowOff" | b"rowOff" => {
                         let mut buf = Vec::new();
                         let text = crate::helper::utils::unescape_xml_text(
                             &reader.read_text_into(e.name(), &mut buf).unwrap(),
-                        );
+                        )
+                        .context("failed to unescape `rowOff`")?;
                         self.row_off = text.parse::<i32>().unwrap();
                     }
                     _ => (),
                 },
                 Ok(Event::End(ref e)) => match e.name().into_inner() {
-                    b"xdr:from" | b"from" | b"xdr:to" | b"to" => return,
+                    b"xdr:from" | b"from" | b"xdr:to" | b"to" => return Ok(()),
                     _ => (),
                 },
                 Ok(Event::Eof) => {

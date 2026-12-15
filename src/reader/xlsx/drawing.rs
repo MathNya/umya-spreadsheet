@@ -35,7 +35,7 @@ pub(crate) fn read(
                     e,
                     drawing_relationships,
                     worksheet.ole_objects_mut(),
-                );
+                )?;
                 worksheet.set_worksheet_drawing(obj);
             }
         },

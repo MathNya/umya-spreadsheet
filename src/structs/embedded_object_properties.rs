@@ -182,7 +182,7 @@ impl EmbeddedObjectProperties {
         reader: &mut Reader<R>,
         e: &BytesStart,
         relationships: &RawRelationships,
-    ) {
+    ) -> crate::Result<()> {
         let r_id = get_attribute(e, b"r:id").unwrap();
         let attached_file = relationships.relationship_by_rid(&r_id).raw_file();
 
@@ -196,12 +196,12 @@ impl EmbeddedObjectProperties {
             reader,
                 Event::Start(ref e) => {
                     if e.name().into_inner() == b"anchor" {
-                        self.object_anchor.set_attributes(reader, e);
+                        self.object_anchor.set_attributes(reader, e)?;
                     }
                 },
                 Event::End(ref e) => {
                     if e.name().into_inner() == b"objectPr" {
-                        return
+                        return Ok(())
                     }
                 },
                 Event::Eof => panic!("Error: Could not find {} end element", "objectPr")

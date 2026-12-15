@@ -11,6 +11,7 @@ use quick_xml::{
 
 use super::run_properties::RunProperties;
 use crate::{
+    XlsxErrorContext as _,
     reader::driver::xml_read_loop,
     writer::driver::{
         write_end_tag,
@@ -77,7 +78,7 @@ impl Run {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         xml_read_loop!(
             reader,
             ref n @ (Event::Empty(ref e) | Event::Start(ref e)) => {
@@ -91,7 +92,7 @@ impl Run {
                             let mut buf = Vec::new();
                             let text = crate::helper::utils::unescape_xml_text(
                                 &reader.read_text_into(e.name(), &mut buf).unwrap()
-                            );
+                            ).context("failed to unescape `t`")?;
                             self.set_text(text);
                         }
                     }
@@ -100,7 +101,7 @@ impl Run {
             },
             Event::End(ref e) => {
                 if e.name().0 == b"a:r" {
-                    return;
+                    return Ok(());
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "a:r")

@@ -7,14 +7,17 @@ use super::{
     XlsxError,
     driver::get_attribute_value,
 };
-use crate::structs::{
-    ShowColumn,
-    ShowStripes,
-    Table,
-    TableColumn,
-    TableStyleInfo,
-    Worksheet,
-    raw::RawFile,
+use crate::{
+    XlsxErrorContext as _,
+    structs::{
+        ShowColumn,
+        ShowStripes,
+        Table,
+        TableColumn,
+        TableStyleInfo,
+        Worksheet,
+        raw::RawFile,
+    },
 };
 
 pub(crate) fn read(worksheet: &mut Worksheet, table_file: &RawFile) -> Result<(), XlsxError> {
@@ -105,7 +108,8 @@ pub(crate) fn read(worksheet: &mut Worksheet, table_file: &RawFile) -> Result<()
                     let mut buf = Vec::new();
                     let text = reader.read_text_into(e.name(), &mut buf).unwrap();
                     table_column.set_calculated_column_formula(
-                        crate::helper::utils::unescape_xml_text(&text),
+                        crate::helper::utils::unescape_xml_text(&text)
+                            .context("failed to unescape `calculatedColumnFormula`")?,
                     );
                 }
                 b"table" => {
