@@ -823,3 +823,18 @@ fn test_to_formatted_string_minus_sign_before_literal_text(
 ) {
     assert_eq!(expected, to_formatted_string(value, format));
 }
+
+#[test]
+fn test_to_formatted_string_fraction_uses_the_closest_allowed_denominator() {
+    // The denominator has at most as many digits as the format has `?` after
+    // the slash, and Excel shows the closest fraction that fits.
+    assert_eq!("37/3", to_formatted_string("12.345", "?/?"));
+    assert_eq!("5/2", to_formatted_string("2.5", "?/?"));
+    assert_eq!("12 10/29", to_formatted_string("12.345", "# ??/??"));
+    assert_eq!("3 1/7", to_formatted_string("3.14159", "# ?/?"));
+    assert_eq!("1 1/4", to_formatted_string("1.25", "# ?/?"));
+    assert_eq!("-1 1/4", to_formatted_string("-1.25", "# ?/?"));
+    assert_eq!("1/2", to_formatted_string("0.5", "# ?/?"));
+    // 0.99 rounds up to a whole number under `# ?/?`.
+    assert_eq!("1", to_formatted_string("0.99", "# ?/?"));
+}
