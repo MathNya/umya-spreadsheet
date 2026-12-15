@@ -469,4 +469,18 @@ mod tests {
             .context("static str")
             .with_context(|| format!("Dynamic error message {x}"));
     }
+
+    #[test]
+    #[ignore = "only for testing display of error message, will always panic"]
+    fn test_err_display() {
+        panic_and_show_caller_line();
+    }
+
+    #[track_caller]
+    fn panic_and_show_caller_line() {
+        let err = Err::<(), _>(XlsxError::new(XlsxErrorKind::Xml))
+            .with_context_at(|| "Message Body")
+            .unwrap_err();
+        panic!("Intentional Panic for testing display of error:\n{err}");
+    }
 }
