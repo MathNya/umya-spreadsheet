@@ -12,6 +12,7 @@ use super::{
     StringValue,
 };
 use crate::{
+    XlsxErrorContext as _,
     helper::address::is_address,
     writer::driver::{
         write_end_tag,
@@ -96,10 +97,14 @@ impl Formula {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         let mut buf = Vec::new();
         let text = reader.read_text_into(e.name(), &mut buf).unwrap();
-        self.set_address_str(crate::helper::utils::unescape_xml_text(&text));
+        self.set_address_str(
+            crate::helper::utils::unescape_xml_text(&text)
+                .context("failed to unescape xml text")?,
+        );
+        Ok(())
     }
 
     #[inline]

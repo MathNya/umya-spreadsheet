@@ -13,6 +13,7 @@ use super::{
     UInt32Value,
 };
 use crate::{
+    XlsxErrorContext as _,
     helper::address::is_address,
     reader::driver::{
         get_attribute,
@@ -209,14 +210,18 @@ impl DefinedName {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         set_string_from_xml!(self, e, name, "name");
         set_string_from_xml!(self, e, local_sheet_id, "localSheetId");
         set_string_from_xml!(self, e, hidden, "hidden");
 
         let mut buf = Vec::new();
         let text = reader.read_text_into(e.name(), &mut buf).unwrap();
-        self.set_address(crate::helper::utils::unescape_xml_text(&text));
+        self.set_address(
+            crate::helper::utils::unescape_xml_text(&text)
+                .context("failed to unescape xml text")?,
+        );
+        Ok(())
     }
 
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {

@@ -61,19 +61,19 @@ impl OleObjects {
         reader: &mut Reader<R>,
         _e: &BytesStart,
         relationships: &RawRelationships,
-    ) {
+    ) -> crate::Result<()> {
         xml_read_loop!(
             reader,
             Event::Start(ref e) => {
                 if e.name().into_inner() == b"mc:AlternateContent" {
                     let mut obj = OleObject::default();
-                    obj.set_attributes(reader, e, relationships);
+                    obj.set_attributes(reader, e, relationships)?;
                     self.set_ole_object(obj);
                 }
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"oleObjects" {
-                    return
+                    return Ok(())
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "oleObjects")

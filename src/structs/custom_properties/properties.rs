@@ -80,20 +80,20 @@ impl Properties {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         xml_read_loop!(
             reader,
             ref n @ (Event::Empty(ref e) | Event::Start(ref e)) => {
                 let is_empty = matches!(n, Event::Empty(_));
                 if e.name().into_inner() == b"property" {
                     let mut obj = CustomDocumentProperty::default();
-                    obj.set_attributes(reader, e, is_empty);
+                    obj.set_attributes(reader, e, is_empty)?;
                     self.add_custom_document_property_list(obj);
                 }
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"Properties" {
-                    return
+                    return Ok(())
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "Properties")

@@ -10,6 +10,7 @@ use quick_xml::{
 use super::super::super::Address;
 use super::super::super::StringValue;
 use crate::{
+    XlsxErrorContext,
     helper::address::is_address,
     traits::AdjustmentCoordinateWithSheet,
     writer::driver::{
@@ -90,10 +91,14 @@ impl Formula {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         let mut buf = Vec::new();
         let text = reader.read_text_into(e.name(), &mut buf).unwrap();
-        self.set_address_str(crate::helper::utils::unescape_xml_text(&text));
+        self.set_address_str(
+            crate::helper::utils::unescape_xml_text(&text)
+                .context("failed to unescape xml text")?,
+        );
+        Ok(())
     }
 
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {

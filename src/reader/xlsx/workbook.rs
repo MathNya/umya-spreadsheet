@@ -72,7 +72,7 @@ pub(crate) fn read<R: io::Read + io::Seek>(
                 }
                 b"definedName" => {
                     let mut obj = DefinedName::default();
-                    obj.set_attributes(&mut reader, e);
+                    obj.set_attributes(&mut reader, e)?;
                     defined_names.push(obj);
                 }
                 _ => (),

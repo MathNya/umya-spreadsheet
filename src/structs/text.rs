@@ -7,10 +7,13 @@ use quick_xml::{
     events::BytesStart,
 };
 
-use crate::writer::driver::{
-    write_end_tag,
-    write_start_tag,
-    write_text_node,
+use crate::{
+    XlsxErrorContext as _,
+    writer::driver::{
+        write_end_tag,
+        write_start_tag,
+        write_text_node,
+    },
 };
 
 #[derive(Clone, Default, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -51,11 +54,13 @@ impl Text {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         let mut buf = Vec::new();
         let text = reader.read_text_into(e.name(), &mut buf).unwrap();
-        let text = crate::helper::utils::unescape_xml_text(&text);
+        let text = crate::helper::utils::unescape_xml_text(&text)
+            .with_context(|| format!("failed to unescape text: {text:?}"))?;
         self.set_value(crate::helper::utils::unescape_xstring(&text));
+        Ok(())
     }
 
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {

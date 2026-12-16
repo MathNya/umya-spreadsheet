@@ -97,14 +97,14 @@ impl SharedStringTable {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         let mut n: usize = 0;
         xml_read_loop!(
             reader,
             Event::Start(ref e) => {
                 if e.name().into_inner() == b"si" {
                     let mut shared_string_item = SharedStringItem::default();
-                    shared_string_item.set_attributes(reader, e);
+                    shared_string_item.set_attributes(reader, e)?;
 
                     let hash_code = shared_string_item.hash_u64();
                     self.map.insert(hash_code, n);
@@ -115,7 +115,7 @@ impl SharedStringTable {
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"sst" {
-                    return
+                    return Ok(())
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "sst")

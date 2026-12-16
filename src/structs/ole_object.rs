@@ -234,7 +234,7 @@ impl OleObject {
         reader: &mut Reader<R>,
         _e: &BytesStart,
         relationships: &RawRelationships,
-    ) {
+    ) -> crate::Result<()> {
         let mut alternate_content: &str = "";
 
         xml_read_loop!(
@@ -262,7 +262,7 @@ impl OleObject {
                     }
                     b"objectPr" => {
                         let mut obj = EmbeddedObjectProperties::default();
-                        obj.set_attributes(reader, e, relationships);
+                        obj.set_attributes(reader, e, relationships)?;
                         self.set_embedded_object_properties(obj);
                     }
                     _ => (),
@@ -270,7 +270,7 @@ impl OleObject {
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"mc:AlternateContent" {
-                    return
+                    return Ok(())
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "mc:AlternateContent")

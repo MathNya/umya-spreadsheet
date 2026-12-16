@@ -160,7 +160,7 @@ impl GroupShape {
         reader: &mut Reader<R>,
         _e: &BytesStart,
         drawing_relationships: Option<&RawRelationships>,
-    ) {
+    ) -> crate::Result<()> {
         xml_read_loop!(
             reader,
             Event::Start(ref e) => {
@@ -178,7 +178,7 @@ impl GroupShape {
                     }
                     b"xdr:sp" => {
                         let mut obj = Shape::default();
-                        obj.set_attributes(reader, e, drawing_relationships);
+                        obj.set_attributes(reader, e, drawing_relationships)?;
                         self.add_shape_collection(obj);
                     }
                     _ => (),
@@ -186,7 +186,7 @@ impl GroupShape {
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"xdr:grpSp" {
-                    return;
+                    return Ok(());
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "xdr:grpSp")
