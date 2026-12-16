@@ -26,6 +26,7 @@ use crate::{
 pub struct PresetDash {
     val: EnumValue<PresetLineDashValues>,
 }
+
 impl PresetDash {
     #[inline]
     #[must_use]
@@ -53,7 +54,9 @@ impl PresetDash {
         e: &BytesStart,
         empty_flag: bool,
     ) {
-        self.val.set_value_string(get_attribute(e, b"val").unwrap());
+        if let Some(value) = get_attribute(e, b"val") {
+            self.val.set_value_string(value);
+        }
 
         if empty_flag {
             return;
@@ -78,5 +81,45 @@ impl PresetDash {
             vec![("val", self.val.value_string()).into()],
             true,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn optional_preset_dash_value_round_trips() {
+        for xml in ["<a:prstDash/>", "<a:prstDash></a:prstDash>"] {
+            let mut reader = Reader::from_str(xml);
+            let event = reader.read_event().unwrap();
+            let (element, empty) = match event {
+                Event::Empty(element) => (element, true),
+                Event::Start(element) => (element, false),
+                _ => panic!("expected preset dash"),
+            };
+            let mut dash = PresetDash::default();
+            dash.set_attributes(&mut reader, &element, empty);
+            assert!(matches!(dash.val(), PresetLineDashValues::Solid));
+            assert!(matches!(reader.read_event().unwrap(), Event::Eof));
+
+            let mut writer = Writer::new(Cursor::new(Vec::new()));
+            dash.write_to(&mut writer);
+            assert_eq!(
+                String::from_utf8(writer.into_inner().into_inner()).unwrap(),
+                r#"<a:prstDash val="solid"/>"#
+            );
+        }
+    }
+
+    #[test]
+    fn explicit_preset_dash_value_is_preserved() {
+        let mut reader = Reader::from_str(r#"<a:prstDash val="dash"/>"#);
+        let Event::Empty(element) = reader.read_event().unwrap() else {
+            panic!("expected preset dash");
+        };
+        let mut dash = PresetDash::default();
+        dash.set_attributes(&mut reader, &element, true);
+        assert!(matches!(dash.val(), PresetLineDashValues::Dash));
     }
 }
