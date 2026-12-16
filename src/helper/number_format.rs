@@ -823,3 +823,30 @@ fn test_to_formatted_string_minus_sign_before_literal_text(
 ) {
     assert_eq!(expected, to_formatted_string(value, format));
 }
+
+// `#` shows only significant digits: no trailing zeros after the `0`
+// placeholders of the fraction, and no lone integer zero when the integer part
+// has no `0` placeholder. The first four cases are the examples in Microsoft's
+// "Number format codes" article.
+#[cfg(test)]
+#[rstest::rstest]
+#[case("8.9", "#.000", "8.900")]
+#[case("0.631", "0.#", "0.6")]
+#[case("12", "#.0#", "12.0")]
+#[case("1234.568", "#.0#", "1234.57")]
+#[case("1234.5", "#,##0.0#", "1,234.5")]
+#[case("1234.5678", "#,##0.0#", "1,234.57")]
+#[case("0.5", "#.##", ".5")]
+#[case("-0.5", "#.##", "-.5")]
+#[case("1", "#.##", "1.")]
+#[case("0", "#,###", "")]
+#[case("1000", "#,###", "1,000")]
+#[case("0.5", "0.0#", "0.5")]
+#[case("2.5", r#"#.## "kg""#, "2.5 kg")]
+fn test_to_formatted_string_optional_digits(
+    #[case] value: &str,
+    #[case] format: &str,
+    #[case] expected: &str,
+) {
+    assert_eq!(expected, to_formatted_string(value, format));
+}
