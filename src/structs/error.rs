@@ -2,7 +2,6 @@ use std::{
     borrow::Cow,
     error::Error as StdError,
     fmt,
-    panic::Location,
     str::FromStr,
 };
 
@@ -10,6 +9,7 @@ use std::{
 /// An enum to represent all different errors that can appear as
 /// a value in a worksheet cell
 #[derive(Debug, Clone, PartialEq, PartialOrd)]
+// TODO (c-git): Make enum non-exhaustive
 pub enum CellErrorType {
     /// Division by 0 error
     Div0,
@@ -134,10 +134,11 @@ impl fmt::Display for XlsxErrorKind {
 ///
 /// The details are kept private so that more context can be added later
 /// without breaking changes. Use [`XlsxError::kind`] to inspect the category
-/// and [`std::error::Error::source`] to get the underlying error.
+/// [`std::error::Error::source`] to get the underlying error and
+/// [`std::panic::Location`] to find where in the code the error was triggered.
 ///
 /// # Examples
-/// ```
+/// ```rust
 /// use umya_spreadsheet::XlsxErrorKind;
 ///
 /// let book = umya_spreadsheet::new_file();
@@ -152,21 +153,24 @@ pub struct XlsxError {
 type ErrorMessage = Cow<'static, str>;
 
 struct Inner {
-    kind:    XlsxErrorKind,
-    message: Option<ErrorMessage>,
-    source:  Option<Box<dyn StdError + Send + Sync + 'static>>,
+    kind:     XlsxErrorKind,
+    message:  Option<ErrorMessage>,
+    source:   Option<Box<dyn StdError + Send + Sync + 'static>>,
+    location: &'static std::panic::Location<'static>,
 }
 
 impl XlsxError {
     /// Creates an error of the given kind.
     #[inline]
     #[must_use]
+    #[track_caller]
     pub fn new(kind: XlsxErrorKind) -> Self {
         Self {
             inner: Box::new(Inner {
                 kind,
                 message: None,
                 source: None,
+                location: std::panic::Location::caller(),
             }),
         }
     }
@@ -174,6 +178,7 @@ impl XlsxError {
     /// Creates an error of the given kind with an additional message.
     #[inline]
     #[must_use]
+    #[track_caller]
     pub fn with_message<M: Into<ErrorMessage>>(kind: XlsxErrorKind, message: M) -> Self {
         let mut err = Self::new(kind);
         err.inner.message = Some(message.into());
@@ -183,6 +188,7 @@ impl XlsxError {
     /// Creates an error of the given kind caused by `source`.
     #[inline]
     #[must_use]
+    #[track_caller]
     pub fn with_source<E>(kind: XlsxErrorKind, source: E) -> Self
     where
         E: Into<Box<dyn StdError + Send + Sync + 'static>>,
@@ -196,6 +202,7 @@ impl XlsxError {
     /// message.
     #[inline]
     #[must_use]
+    #[track_caller]
     pub fn with_source_and_message<E, M>(kind: XlsxErrorKind, source: E, message: M) -> Self
     where
         E: Into<Box<dyn StdError + Send + Sync + 'static>>,
@@ -221,6 +228,21 @@ impl XlsxError {
         self.inner.message.as_deref()
     }
 
+    /// Returns the call site where the error was created
+    #[inline]
+    #[must_use]
+    pub fn location(&self) -> &'static std::panic::Location<'static> {
+        self.inner.location
+    }
+
+    /// Returns the call site where the error was created formatted for display
+    #[inline]
+    #[must_use]
+    pub fn location_display(&self) -> impl fmt::Display {
+        let loc = self.location();
+        format!("{}:{}:{}", loc.file(), loc.line(), loc.column())
+    }
+
     /// Returns the lower-level source of this error, if any and the type of the
     /// error is [`XlsxError`]
     #[inline]
@@ -234,6 +256,7 @@ impl XlsxError {
 
 impl From<XlsxErrorKind> for XlsxError {
     #[inline]
+    #[track_caller]
     fn from(kind: XlsxErrorKind) -> Self {
         Self::new(kind)
     }
@@ -243,6 +266,7 @@ macro_rules! from_source {
     ($from:ty, $kind:ident) => {
         impl From<$from> for XlsxError {
             #[inline]
+            #[track_caller]
             fn from(e: $from) -> Self {
                 Self::with_source(XlsxErrorKind::$kind, e)
             }
@@ -263,6 +287,8 @@ impl fmt::Debug for XlsxError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut d = f.debug_struct("XlsxError");
         d.field("kind", &self.inner.kind);
+        d.field("location", &self.inner.location);
+        d.field("location_display", &self.location_display().to_string());
         if let Some(message) = &self.inner.message {
             d.field("message", message);
         }
@@ -297,22 +323,25 @@ impl StdError for XlsxError {
 }
 
 pub(crate) trait XlsxErrorContext<T> {
-    fn context<C: Into<ErrorMessage>>(self, message: C) -> crate::Result<T>;
-    fn with_context<C: Into<ErrorMessage>, F: FnOnce() -> C>(self, f: F) -> crate::Result<T>;
     #[track_caller]
-    fn with_context_at<C: Into<ErrorMessage>, F: FnOnce() -> C>(self, f: F) -> crate::Result<T>;
-    // Didn't add `context_at` because I couldn't figure out a way to do it
-    // without calling format! and didn't want to hide the cost
+    fn context<C: Into<ErrorMessage>>(self, message: C) -> crate::Result<T>;
+    #[track_caller]
+    fn with_context<C: Into<ErrorMessage>, F: FnOnce() -> C>(self, f: F) -> crate::Result<T>;
 }
 
 impl<T, E> XlsxErrorContext<T> for Result<T, E>
 where
     E: StdError + Send + Sync + 'static,
 {
+    #[track_caller]
     fn context<C: Into<ErrorMessage>>(self, message: C) -> crate::Result<T> {
+        // Capture location before closure to avoid getting address of closure
+        let loc = std::panic::Location::caller();
+
         self.map_err(|source| {
             let mut xlsx_error =
                 XlsxError::with_source_and_message(XlsxErrorKind::Context, source, message.into());
+            xlsx_error.inner.location = loc;
             if let Some(our_error) = xlsx_error.source_as_xlsx_error() {
                 // When wrapping our error type keep the kind in the wrapped
                 // error type
@@ -322,53 +351,28 @@ where
         })
     }
 
+    #[track_caller]
     fn with_context<C: Into<ErrorMessage>, F: FnOnce() -> C>(self, f: F) -> crate::Result<T> {
         match self {
             Ok(value) => Ok(value),
             Err(_) => self.context(f()),
         }
     }
-
-    #[track_caller]
-    fn with_context_at<C: Into<ErrorMessage>, F: FnOnce() -> C>(self, f: F) -> crate::Result<T> {
-        match self {
-            Ok(value) => Ok(value),
-            Err(_) => self.context(append_location_to_error_message(f())),
-        }
-    }
 }
 
 impl<T> XlsxErrorContext<T> for Option<T> {
+    #[track_caller]
     fn context<C: Into<ErrorMessage>>(self, message: C) -> crate::Result<T> {
         self.ok_or_else(|| XlsxError::with_message(XlsxErrorKind::NotFound, message))
     }
 
+    #[track_caller]
     fn with_context<C: Into<ErrorMessage>, F: FnOnce() -> C>(self, f: F) -> crate::Result<T> {
         match self {
             Some(value) => Ok(value),
             None => None.context(f()),
         }
     }
-
-    #[track_caller]
-    fn with_context_at<C: Into<ErrorMessage>, F: FnOnce() -> C>(self, f: F) -> crate::Result<T> {
-        match self {
-            Some(value) => Ok(value),
-            None => None.context(append_location_to_error_message(f())),
-        }
-    }
-}
-
-#[track_caller]
-fn append_location_to_error_message(message: impl Into<ErrorMessage>) -> String {
-    let loc = Location::caller();
-    format!(
-        "{} ({}:{}:{})",
-        message.into(),
-        loc.file(),
-        loc.line(),
-        loc.column()
-    )
 }
 
 #[cfg(test)]
@@ -471,16 +475,27 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "only for testing display of error message, will always panic"]
-    fn test_err_display() {
+    #[ignore = "will always panic, manual test only"]
+    fn test_err_display_no_outer_tracking() {
+        let err = Err::<(), _>(XlsxError::new(XlsxErrorKind::Xml))
+            .with_context(|| "Message Body")
+            .unwrap_err();
+        dbg!(&err);
+        panic!("Error Display = {err}");
+    }
+
+    #[test]
+    #[ignore = "will always panic, manual test only"]
+    fn test_err_display_with_outer_tracking() {
         panic_and_show_caller_line();
     }
 
     #[track_caller]
     fn panic_and_show_caller_line() {
         let err = Err::<(), _>(XlsxError::new(XlsxErrorKind::Xml))
-            .with_context_at(|| "Message Body")
+            .with_context(|| "Message Body")
             .unwrap_err();
-        panic!("Intentional Panic for testing display of error:\n{err}");
+        dbg!(&err);
+        panic!("Error Display = {err}");
     }
 }
