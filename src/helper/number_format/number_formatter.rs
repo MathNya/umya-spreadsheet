@@ -43,7 +43,9 @@ pub(crate) fn format_as_number(value: f64, format: &str) -> Cow<'_, str> {
         }
     } else {
         value = (value.parse::<f64>().unwrap_or(0.0) / scale).to_string();
-        let min_integer_digits = min_integer_digits(&square_bracket_regex.replace_all(&format, ""));
+        let unbracketed = square_bracket_regex.replace_all(&format, "");
+        let min_integer_digits = min_integer_digits(&unbracketed);
+        let min_fraction_digits = min_fraction_digits(&unbracketed);
         format = format.replace('#', "0");
         format = format.replace('\\', "");
         format = format.replace("[$-.*]", "");
@@ -62,6 +64,7 @@ pub(crate) fn format_as_number(value: f64, format: &str) -> Cow<'_, str> {
                 &item,
                 use_thousands,
                 min_integer_digits,
+                min_fraction_digits,
                 r"(0+)(\.?)(0*)",
             );
 
@@ -296,12 +299,62 @@ fn min_integer_digits(format: &str) -> usize {
         .count()
 }
 
+/// Count the `0` placeholders after the decimal point of the first number in
+/// `format`, or `None` when it has no decimal point. The `#` placeholders after
+/// them only show significant digits: `0.0#` shows 1.5 as 1.5 and 1.25 as 1.25.
+fn min_fraction_digits(format: &str) -> Option<usize> {
+    let mut chars = format
+        .chars()
+        .skip_while(|c| !matches!(c, '0' | '#' | '.'))
+        .skip_while(|c| matches!(c, '0' | '#' | ','));
+    if chars.next() != Some('.') {
+        return None;
+    }
+    Some(
+        chars
+            .take_while(|c| matches!(c, '0' | '#'))
+            .filter(|&c| c == '0')
+            .count(),
+    )
+}
+
+/// Drop the digits that only `#` placeholders stand for when they carry no
+/// value: trailing fractional zeros beyond `min_fraction_digits`, and a lone
+/// integer zero when the integer part has no `0` placeholder. Excel shows 0.5
+/// as `.5` in `#.##` and 0 as nothing in `#,###`; the decimal point stays.
+fn drop_insignificant_digits(
+    value: &str,
+    min_integer_digits: usize,
+    min_fraction_digits: Option<usize>,
+) -> String {
+    let (sign, digits) = value.split_at(usize::from(value.starts_with('-')));
+    let (int_part, frac_part) = match digits.split_once('.') {
+        Some((int_part, frac_part)) => (int_part, Some(frac_part)),
+        None => (digits, None),
+    };
+    let int_part = if min_integer_digits == 0 && int_part == "0" {
+        ""
+    } else {
+        int_part
+    };
+    match (frac_part, min_fraction_digits) {
+        (Some(frac), Some(min)) => {
+            let kept = frac.trim_end_matches('0');
+            let kept = if kept.len() < min { &frac[..min] } else { kept };
+            format!("{sign}{int_part}.{kept}")
+        }
+        (Some(frac), None) => format!("{sign}{int_part}.{frac}"),
+        (None, _) => format!("{sign}{int_part}"),
+    }
+}
+
 fn format_straight_numeric_value(
     value: &str,
     _format: &str,
     matches: &[String],
     use_thousands: bool,
     min_integer_digits: usize,
+    min_fraction_digits: Option<usize>,
     _number_regex: &str,
 ) -> String {
     let empty = String::new();
@@ -322,6 +375,7 @@ fn format_straight_numeric_value(
     } else {
         value
     };
+    let value = drop_insignificant_digits(&value, min_integer_digits, min_fraction_digits);
 
     if use_thousands {
         return group_thousands(&value);
