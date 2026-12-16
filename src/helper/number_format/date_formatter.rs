@@ -21,8 +21,8 @@ const DATE_FORMAT_REPLACEMENTS: &[(&str, &str)] = &[
     ("yyyy", "%Y"),
     // 2-digit year
     ("yy", "%y"),
-    // first letter of month - no rust equivalent
-    ("mmmmm", "%b"),
+    // `mmmmm` (first letter of the month) and longer runs were already
+    // handled by `replace_month_names`.
     // full month name
     ("mmmm", "%B"),
     // short month name
@@ -67,6 +67,12 @@ pub(crate) fn format_as_date(value: f64, format: &str) -> Cow<'_, str> {
     let format = re.replace_all(&format, r"");
 
     let date_obj = excel_to_date_time_jiff(value);
+    let month_letter: String = date_obj
+        .strftime("%B")
+        .to_string()
+        .chars()
+        .take(1)
+        .collect();
 
     // Excel writes the AM/PM marker with the letters of the format (AM/PM
     // gives PM, am/pm gives pm, A/P gives P), so put that text in as a quoted
@@ -94,6 +100,7 @@ pub(crate) fn format_as_date(value: f64, format: &str) -> Cow<'_, str> {
             // seconds of the value. Put the number in before the codes below
             // run, or `mm` in `[mm]` would be read as the month.
             block = replace_elapsed(&block, value);
+            block = replace_month_names(&block);
             for (before, after) in DATE_FORMAT_REPLACEMENTS {
                 block = block.replace(before, after);
             }
@@ -107,6 +114,9 @@ pub(crate) fn format_as_date(value: f64, format: &str) -> Cow<'_, str> {
                     block = block.replace(before, after);
                 }
             }
+            // Put the letter in last, or the codes above would read the `D`
+            // of December as the day.
+            block = block.replace(MONTH_LETTER, &month_letter);
         }
         converted_blocks.push(block);
     }
@@ -153,6 +163,31 @@ fn replace_elapsed(block: &str, value: f64) -> String {
             result.push('[');
             rest = after;
         }
+    }
+    result.push_str(rest);
+    result
+}
+
+/// Stands for the first letter of the month until the other codes are replaced.
+#[cfg(feature = "jiff")]
+const MONTH_LETTER: &str = "\u{1}";
+
+/// Replace each run of five `m` in `block` with [`MONTH_LETTER`], and each
+/// longer run with `mmmm`: Excel shows `mmmmm` as the first letter of the
+/// month (`M` for March) and six or more as the full name.
+#[cfg(feature = "jiff")]
+fn replace_month_names(block: &str) -> String {
+    let mut result = String::with_capacity(block.len());
+    let mut rest = block;
+    while let Some(start) = rest.find('m') {
+        result.push_str(&rest[..start]);
+        let run = rest[start..].bytes().take_while(|&b| b == b'm').count();
+        result.push_str(match run {
+            5 => MONTH_LETTER,
+            6.. => "mmmm",
+            _ => &rest[start..start + run],
+        });
+        rest = &rest[start + run..];
     }
     result.push_str(rest);
     result
