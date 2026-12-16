@@ -32,38 +32,38 @@ use crate::{
 
 #[derive(Clone, Default, Debug)]
 pub struct Blip {
-    image:  MediaObject,
+    image:  Option<MediaObject>,
     cstate: Box<str>,
 }
 
 impl Blip {
     #[inline]
     #[must_use]
-    pub fn image(&self) -> &MediaObject {
-        &self.image
+    pub fn image(&self) -> Option<&MediaObject> {
+        self.image.as_ref()
     }
 
     #[inline]
     #[must_use]
     #[deprecated(since = "3.0.0", note = "Use image()")]
-    pub fn get_image(&self) -> &MediaObject {
+    pub fn get_image(&self) -> Option<&MediaObject> {
         self.image()
     }
 
     #[inline]
-    pub fn image_mut(&mut self) -> &mut MediaObject {
-        &mut self.image
+    pub fn image_mut(&mut self) -> Option<&mut MediaObject> {
+        self.image.as_mut()
     }
 
     #[inline]
     #[deprecated(since = "3.0.0", note = "Use image_mut()")]
-    pub fn get_image_mut(&mut self) -> &mut MediaObject {
+    pub fn get_image_mut(&mut self) -> Option<&mut MediaObject> {
         self.image_mut()
     }
 
     #[inline]
     pub fn set_image(&mut self, value: MediaObject) -> &mut Self {
-        self.image = value;
+        self.image = Some(value);
         self
     }
 
@@ -90,19 +90,22 @@ impl Blip {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
-        drawing_relationships: &RawRelationships,
+        drawing_relationships: Option<&RawRelationships>,
         empty_flag: bool,
     ) {
         if let Some(v) = get_attribute(e, b"cstate") {
             self.set_cstate(v);
         }
 
-        let picture_id = get_attribute(e, b"r:embed").unwrap();
-        let relationship = drawing_relationships.relationship_by_rid(&picture_id);
-        self.image_mut()
-            .set_image_name(relationship.raw_file().file_name());
-        self.image_mut()
-            .set_image_data(relationship.raw_file().file_data());
+        if let (Some(picture_id), Some(drawing_relationships)) =
+            (get_attribute(e, b"r:embed"), drawing_relationships)
+            && let Some(relationship) = drawing_relationships.find_relationship_by_rid(&picture_id)
+        {
+            let mut image = MediaObject::default();
+            image.set_image_name(relationship.raw_file().file_name());
+            image.set_image_data(relationship.raw_file().file_data());
+            self.image = Some(image);
+        }
 
         if empty_flag {
             return;
@@ -125,11 +128,13 @@ impl Blip {
         rel_list: &mut Vec<DrawingRelationship<'a>>,
     ) {
         // a:blip
-        let r_id = self.image.rid(rel_list);
-        let r_id_str = format!("rId{r_id}");
         let mut attributes: crate::structs::AttrCollection = Vec::new();
         attributes.push(("xmlns:r", REL_OFC_NS).into());
-        attributes.push(("r:embed", &r_id_str).into());
+        if let Some(image) = &self.image {
+            let r_id = image.rid(rel_list);
+            let r_id_str = format!("rId{r_id}");
+            attributes.push(("r:embed", &r_id_str).into());
+        }
         if !&self.cstate.is_empty() {
             attributes.push(("cstate", &self.cstate).into());
         }

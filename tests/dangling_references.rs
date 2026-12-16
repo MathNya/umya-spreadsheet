@@ -149,3 +149,20 @@ fn comment_with_a_dangling_author_id_has_no_author() {
     assert_eq!(comments.len(), 1);
     assert_eq!(comments[0].author(), "");
 }
+
+#[test]
+fn blip_without_an_embed_relationship_does_not_panic() {
+    let bytes = patch(
+        &std::fs::read("./tests/test_files/openpyxl_image.xlsx").unwrap(),
+        |name| name == "xl/drawings/drawing1.xml",
+        |xml| {
+            xml.replace(r#" r:embed="rId1""#, "").replace(
+                r#"<a:blip cstate="print" />"#,
+                r#"<a:blip cstate="print"><a:extLst><a:ext uri="{28A0092B-C50C-407E-A947-70E740481C1C}"><a14:useLocalDpi xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" val="0"/></a:ext></a:extLst></a:blip>"#,
+            )
+        },
+    );
+
+    let book = read(bytes);
+    assert!(book.sheet(0).is_ok());
+}
