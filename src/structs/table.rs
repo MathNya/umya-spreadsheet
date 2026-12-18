@@ -20,6 +20,7 @@ pub struct Table {
     display_name:     Box<str>,
     columns:          Vec<TableColumn>,
     style_info:       Option<Box<TableStyleInfo>>,
+    header_row_count: Option<u32>,
     totals_row_shown: BooleanValue,
     totals_row_count: UInt32Value,
     auto_filter:      AutoFilter,
@@ -41,6 +42,7 @@ impl Table {
             display_name: name,
             columns: Vec::<TableColumn>::default(),
             style_info: None,
+            header_row_count: None,
             totals_row_shown: BooleanValue::default(),
             totals_row_count: UInt32Value::default(),
             auto_filter,
@@ -167,6 +169,16 @@ impl Table {
     #[inline]
     pub fn set_style_info(&mut self, style_info: Option<TableStyleInfo>) {
         self.style_info = style_info.map(Box::new);
+    }
+
+    #[inline]
+    pub(crate) fn header_row_count(&self) -> Option<u32> {
+        self.header_row_count
+    }
+
+    #[inline]
+    pub(crate) fn set_header_row_count(&mut self, value: u32) {
+        self.header_row_count = Some(value);
     }
 
     #[inline]

@@ -58,6 +58,9 @@ pub(crate) fn write<W: io::Seek + io::Write>(
             ("ref", &area).into(),
         ];
 
+        if let Some(count) = table.header_row_count() {
+            attributes.push(("headerRowCount", count.to_string()).into());
+        }
         if table.has_totals_row_shown() {
             attributes.push(("totalsRowShown", table.totals_row_shown_str()).into());
         }
