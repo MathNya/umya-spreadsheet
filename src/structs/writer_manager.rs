@@ -104,8 +104,13 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
 
     #[inline]
     pub fn next_table_no(&mut self) -> i32 {
-        self.table_no += 1;
-        self.table_no
+        loop {
+            self.table_no += 1;
+            let file_path = format!("{PKG_TABLES}/table{}.xml", self.table_no);
+            if !self.check_file_exist(&file_path) {
+                return self.table_no;
+            }
+        }
     }
 
     #[inline]
