@@ -807,10 +807,21 @@ impl Workbook {
     /// * `value` - Work Sheet
     /// # Return value
     /// * `Result<&mut Worksheet, XlsxError>` - OK:added work sheet. Err:Error.
+    ///
+    /// Returns [`XlsxErrorKind::InvalidArgument`] for an invalid sheet name.
+    /// See [`Workbook::new_sheet`] for the naming rules.
     #[inline]
     pub fn add_sheet(&mut self, value: Worksheet) -> Result<&mut Worksheet, XlsxError> {
-        let title = value.name();
-        Workbook::check_sheet_name(self, title, None)?;
+        Self::validate_sheet_name(value.name())?;
+        self.add_existing_sheet(value)
+    }
+
+    // Preserve existing titles when loading a workbook or flushing a sheet.
+    pub(crate) fn add_existing_sheet(
+        &mut self,
+        value: Worksheet,
+    ) -> Result<&mut Worksheet, XlsxError> {
+        self.check_sheet_name(value.name(), None)?;
         self.work_sheet_collection.push(value);
         Ok(self.work_sheet_collection.last_mut().unwrap())
     }
@@ -858,13 +869,18 @@ impl Workbook {
     /// * `sheet_title` - sheet title
     /// # Return value
     /// * `Result<&mut Worksheet, XlsxError>` - OK:added work sheet. Err:Error.
+    ///
+    /// Returns [`XlsxErrorKind::InvalidArgument`] for names outside 1–31 UTF-16
+    /// code units, names containing `/ \ ? * : [ ]`, or names starting or
+    /// ending with an apostrophe.
     #[inline]
     pub fn new_sheet<S: Into<String>>(
         &mut self,
         sheet_title: S,
     ) -> Result<&mut Worksheet, XlsxError> {
         let v = sheet_title.into();
-        Workbook::check_sheet_name(self, &v, None)?;
+        Self::validate_sheet_name(&v)?;
+        self.check_sheet_name(&v, None)?;
         let sheet_id = (self.work_sheet_collection.len() + 1).to_string();
         Ok(Workbook::add_new_sheet_crate(self, sheet_id, v.clone()))
     }
@@ -895,19 +911,42 @@ impl Workbook {
     /// * `sheet_name` - sheet name
     /// # Return value
     /// * `Result<(), XlsxError>` - OK:Success  Err:Error.
+    ///
+    /// Returns [`XlsxErrorKind::InvalidArgument`] for an invalid sheet name.
+    /// See [`Workbook::new_sheet`] for the naming rules.
     pub fn set_sheet_name<S: Into<String>>(
         &mut self,
         index: usize,
         sheet_name: S,
     ) -> Result<(), XlsxError> {
         let sheet_name_str = sheet_name.into();
-        Workbook::check_sheet_name(self, sheet_name_str.as_ref(), Some(index))?;
+        Self::validate_sheet_name(&sheet_name_str)?;
+        self.check_sheet_name(&sheet_name_str, Some(index))?;
         self.work_sheet_collection
             .get_mut(index)
             .map(|sheet| {
                 sheet.set_name(sheet_name_str);
             })
             .ok_or(XlsxError::new(XlsxErrorKind::NotFound))
+    }
+
+    fn validate_sheet_name(name: &str) -> Result<(), XlsxError> {
+        if name.is_empty() || name.encode_utf16().count() > 31 {
+            return Err(XlsxError::with_message(
+                XlsxErrorKind::InvalidArgument,
+                "worksheet name must contain 1 to 31 UTF-16 code units",
+            ));
+        }
+        if name.contains(['/', '\\', '?', '*', ':', '[', ']'])
+            || name.starts_with('\'')
+            || name.ends_with('\'')
+        {
+            return Err(XlsxError::with_message(
+                XlsxErrorKind::InvalidArgument,
+                "invalid character in worksheet name",
+            ));
+        }
+        Ok(())
     }
 
     /// (This method is crate only.)
