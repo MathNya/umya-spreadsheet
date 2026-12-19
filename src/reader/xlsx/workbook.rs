@@ -58,7 +58,7 @@ pub(crate) fn read<R: io::Read + io::Seek>(
                 b"sheet" => {
                     let mut worksheet = Worksheet::default();
                     worksheet.set_attributes_from_workbook(&mut reader, e, is_empty);
-                    wb.add_sheet(worksheet)?;
+                    wb.add_existing_sheet(worksheet)?;
                 }
                 b"calcPr" => {
                     let mut obj = CalculationProperties::default();
