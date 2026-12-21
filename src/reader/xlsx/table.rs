@@ -128,6 +128,11 @@ pub(crate) fn read(worksheet: &mut Worksheet, table_file: &RawFile) -> Result<()
                                     table.set_area((area_coords[0], area_coords[1]));
                                 }
                             }
+                            b"headerRowCount" => {
+                                if let Ok(count) = attr_val.trim().parse() {
+                                    table.set_header_row_count(count);
+                                }
+                            }
                             b"totalsRowShown" => {
                                 table.set_totals_row_shown_str(&attr_val);
                             }
@@ -185,4 +190,38 @@ pub(crate) fn read(worksheet: &mut Worksheet, table_file: &RawFile) -> Result<()
         worksheet.add_table(table);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{
+        Cursor,
+        Read,
+    };
+
+    use super::*;
+    use crate::writer;
+
+    #[test]
+    fn headerless_table_stays_headerless() {
+        let mut file = RawFile::default();
+        file.set_file_data(
+            br#"<table id="1" name="Fruit" displayName="Fruit" ref="B4:B7" headerRowCount="0">
+                <tableColumns count="1"><tableColumn id="1" name="Column1"/></tableColumns>
+            </table>"#,
+        );
+        let mut book = crate::new_file();
+        read(book.sheet_mut(0).unwrap(), &file).unwrap();
+
+        let mut out = Vec::new();
+        writer::xlsx::write_writer(&book, &mut out).unwrap();
+        let mut archive = zip::ZipArchive::new(Cursor::new(out)).unwrap();
+        let mut xml = String::new();
+        archive
+            .by_name("xl/tables/table1.xml")
+            .unwrap()
+            .read_to_string(&mut xml)
+            .unwrap();
+        assert!(xml.contains(r#"headerRowCount="0""#), "{xml}");
+    }
 }
