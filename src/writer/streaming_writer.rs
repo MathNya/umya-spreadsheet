@@ -262,7 +262,7 @@ impl<W: io::Write + io::Seek> StreamingWriter<W> {
         if !defined.is_empty() {
             stub.set_defined_names(defined.to_vec());
         }
-        self.work_book.add_sheet(stub)?;
+        self.work_book.add_existing_sheet(stub)?;
 
         Ok(())
     }
