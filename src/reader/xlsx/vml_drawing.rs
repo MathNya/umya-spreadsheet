@@ -33,7 +33,7 @@ pub(crate) fn read(
             Event::Start(ref e) => {
                 if e.name().into_inner() == b"v:shape" {
                     let mut obj = Shape::default();
-                    obj.set_attributes(&mut reader, e, drawing_relationships);
+                    obj.set_attributes(&mut reader, e, drawing_relationships)?;
                     if obj.client_data().comment_column_target().is_some() {
                         worksheet
                             .comments_mut()

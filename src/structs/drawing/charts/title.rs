@@ -138,13 +138,13 @@ impl Title {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         xml_read_loop!(
             reader,
             Event::Start(ref e) => match e.name().0 {
                 b"c:tx" => {
                     let mut obj = ChartText::default();
-                    obj.set_attributes(reader, e);
+                    obj.set_attributes(reader, e)?;
                     self.set_chart_text(obj);
                 }
                 b"c:layout" => {
@@ -172,7 +172,7 @@ impl Title {
             },
             Event::End(ref e) => {
                 if e.name().0 == b"c:title" {
-                    return;
+                    return Ok(());
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "c:title"),

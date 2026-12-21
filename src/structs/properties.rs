@@ -10,6 +10,7 @@ use quick_xml::{
 };
 
 use crate::{
+    XlsxErrorContext as _,
     helper::const_str::{
         COREPROPS_NS,
         DCMITYPE_NS,
@@ -356,7 +357,7 @@ impl Properties {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         xml_read_loop!(
             reader,
             Event::Start(ref e) => match e.name().into_inner() {
@@ -364,96 +365,96 @@ impl Properties {
                     let mut buf = Vec::new();
                     let text = crate::helper::utils::unescape_xml_text(
                         &reader.read_text_into(e.name(), &mut buf).unwrap()
-                    );
+                    ).context("failed to unescape `title`")?;
                     self.set_title(text);
                 },
                 b"dc:subject" => {
                     let mut buf = Vec::new();
                     let text = crate::helper::utils::unescape_xml_text(
                         &reader.read_text_into(e.name(), &mut buf).unwrap()
-                    );
+                    ).context("failed to unescape `dc:subject`")?;
                     self.set_subject(text);
                 },
                 b"dc:creator" => {
                     let mut buf = Vec::new();
                     let text = crate::helper::utils::unescape_xml_text(
                         &reader.read_text_into(e.name(), &mut buf).unwrap()
-                    );
+                    ).context("failed to unescape `dc:creator`")?;
                     self.set_creator(text);
                 },
                 b"cp:keywords" => {
                     let mut buf = Vec::new();
                     let text = crate::helper::utils::unescape_xml_text(
                         &reader.read_text_into(e.name(), &mut buf).unwrap()
-                    );
+                    ).context("failed to unescape `cp:keywords`")?;
                     self.set_keywords(text);
                 },
                 b"dc:description" => {
                     let mut buf = Vec::new();
                     let text = crate::helper::utils::unescape_xml_text(
                         &reader.read_text_into(e.name(), &mut buf).unwrap()
-                    );
+                    ).context("failed to unescape `dc:description`")?;
                     self.set_description(text);
                 },
                 b"cp:lastModifiedBy" => {
                     let mut buf = Vec::new();
                     let text = crate::helper::utils::unescape_xml_text(
                         &reader.read_text_into(e.name(), &mut buf).unwrap()
-                    );
+                    ).context("failed to unescape `cp:lastModifiedBy`")?;
                     self.set_last_modified_by(text);
                 },
                 b"cp:revision" => {
                     let mut buf = Vec::new();
                     let text = crate::helper::utils::unescape_xml_text(
                         &reader.read_text_into(e.name(), &mut buf).unwrap()
-                    );
+                    ).context("failed to unescape `cp:revision`")?;
                     self.set_revision(text);
                 },
                 b"dcterms:created" => {
                     let mut buf = Vec::new();
                     let text = crate::helper::utils::unescape_xml_text(
                         &reader.read_text_into(e.name(), &mut buf).unwrap()
-                    );
+                    ).context("failed to unescape `dcterms:created`")?;
                     self.set_created(text);
                 },
                 b"dcterms:modified" => {
                     let mut buf = Vec::new();
                     let text = crate::helper::utils::unescape_xml_text(
                         &reader.read_text_into(e.name(), &mut buf).unwrap()
-                    );
+                    ).context("failed to unescape `dcterms:modified`")?;
                     self.set_modified(text);
                 },
                 b"cp:category" => {
                     let mut buf = Vec::new();
                     let text = crate::helper::utils::unescape_xml_text(
                         &reader.read_text_into(e.name(), &mut buf).unwrap()
-                    );
+                    ).context("failed to unescape `cp:category`")?;
                     self.set_category(text);
                 },
                 b"cp:version" => {
                     let mut buf = Vec::new();
                     let text = crate::helper::utils::unescape_xml_text(
                         &reader.read_text_into(e.name(), &mut buf).unwrap()
-                    );
+                    ).context("failed to unescape `cp:version`")?;
                     self.set_version(text);
                 },
                 b"Manager" => {
                     let mut buf = Vec::new();
                     let text = crate::helper::utils::unescape_xml_text(
                         &reader.read_text_into(e.name(), &mut buf).unwrap()
-                    );
+                    ).context("failed to unescape `Manager`")?;
                     self.set_manager(text);
                 },
                 b"Company" => {
                     let mut buf = Vec::new();
                     let text = crate::helper::utils::unescape_xml_text(
                         &reader.read_text_into(e.name(), &mut buf).unwrap()
-                    );
+                    ).context("failed to unescape `Company`")?;
                     self.set_company(text);
                 },
                 _ => {}
             },
-            Event::Eof => return,
+            Event::Eof => return Ok(()),
         );
     }
 
@@ -461,7 +462,7 @@ impl Properties {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         xml_read_loop!(
             reader,
             Event::Start(ref e) => match e.name().into_inner() {
@@ -469,19 +470,19 @@ impl Properties {
                     let mut buf = Vec::new();
                     let text = crate::helper::utils::unescape_xml_text(
                         &reader.read_text_into(e.name(), &mut buf).unwrap()
-                    );
+                    ).context("failed to unescape `Manager`")?;
                     self.set_manager(text);
                 }
                 b"Company" => {
                     let mut buf = Vec::new();
                     let text = crate::helper::utils::unescape_xml_text(
                         &reader.read_text_into(e.name(), &mut buf).unwrap()
-                    );
+                    ).context("failed to unescape `Company`")?;
                     self.set_company(text);
                 }
                 _ =>{}
             },
-            Event::Eof => return,
+            Event::Eof => return Ok(()),
         );
     }
 
@@ -490,10 +491,11 @@ impl Properties {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         let mut obj = CustomProperties::default();
-        obj.set_attributes(reader, e);
+        obj.set_attributes(reader, e)?;
         self.set_custom_properties(obj);
+        Ok(())
     }
 
     pub(crate) fn write_to_core(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {

@@ -62,7 +62,7 @@ pub fn get_section_regex() -> &'static Regex {
 }
 
 pub fn get_date_time_regex() -> &'static Regex {
-    compile_regex!(r#"(\[\$[A-Z]*-[0-9A-F]*\])*[hmsdy](?=(?:[^"]|"[^"]*")*$)"#)
+    compile_regex!(r#"(\[\$[A-Z]*-[0-9A-F]*\])*[hmsdyHMSDY](?=(?:[^"]|"[^"]*")*$)"#)
 }
 
 /// A locale bracket without a currency string, with a hexadecimal locale ID
@@ -145,11 +145,16 @@ pub fn to_formatted_string<S: AsRef<str>, P: AsRef<str>>(value: S, format: P) ->
     // Let's begin inspecting the format and converting the value to a formatted
     // string
 
-    //  Check for date/time characters (not inside quotes)
+    //  Check for date/time characters in either letter case, as Excel reads
+    //  `YYYY-MM-DD` like `yyyy-mm-dd`. Letters in quotes or in square brackets
+    //  such as `[RED]` are not date codes.
 
     let reparsed = value.parse::<f64>().unwrap_or(0.0);
 
-    if get_date_time_regex().is_match(&format).unwrap_or(false) {
+    if get_date_time_regex()
+        .is_match(&format_codes(&format))
+        .unwrap_or(false)
+    {
         // datetime format
         value = date_formatter::format_as_date(reparsed, &format);
     } else if let Some(conv_format) = (format.starts_with('"') && format.ends_with('"'))
@@ -757,6 +762,65 @@ fn test_to_formatted_string_elapsed_minutes_and_seconds(
 #[case("45000.51", "yyyy:mm:dd", "2023:03:15")]
 #[case("45000.51", "dd:mm", "15:03")]
 fn test_to_formatted_string_minutes_or_month(
+    #[case] value: &str,
+    #[case] format: &str,
+    #[case] expected: &str,
+) {
+    assert_eq!(expected, to_formatted_string(value, format));
+}
+
+// `mmmmm` is the first letter of the month and six or more `m` the full name.
+// Expected values are from Excel.
+#[cfg(test)]
+#[rstest::rstest]
+#[case("44941.6", "mmmmm", "J")]
+#[case("45000.6", "mmmmm", "M")]
+#[case("45184.6", "mmmmm", "S")]
+#[case("45275.6", "mmmmm", "D")]
+#[case("45275.6", "d-mmmmm", "15-D")]
+#[case("45275.6", "dd mmmmm yy", "15 D 23")]
+#[case("45000.6", "mmmmm-yy", "M-23")]
+#[case("45000.6", "mmmmm/mmmmm", "M/M")]
+#[case("45000.6", r#""mmmmm" mmmmm"#, "mmmmm M")]
+#[case("45000.6", "h:mm mmmmm", "14:24 M")]
+#[case("45000.6", "[$-409]mmmmm", "M")]
+#[case("45000.6", "mmmmmm", "March")]
+#[case("45275.6", "mmmmmmm", "December")]
+#[case("45000.6", "mmmmmmmmmm", "March")]
+fn test_to_formatted_string_month_first_letter(
+    #[case] value: &str,
+    #[case] format: &str,
+    #[case] expected: &str,
+) {
+    assert_eq!(expected, to_formatted_string(value, format));
+}
+
+// Excel reads date and time codes in either letter case. Letters in quotes,
+// after a backslash or in square brackets other than `[h]`, `[mm]` and `[ss]`
+// are not date codes. Expected values are from Excel, except `[RED]` and
+// `[DBNum1]` which keep the number path.
+#[cfg(test)]
+#[rstest::rstest]
+#[case("45000.6", "YYYY-MM-DD", "2023-03-15")]
+#[case("45000.6", "DD/MM/YYYY", "15/03/2023")]
+#[case("45000.6", "MM/DD/YY HH:MM", "03/15/23 14:24")]
+#[case("45000.6", "HH:MM:SS", "14:24:00")]
+#[case("45000.25", "HH:MM:SS.000", "06:00:00.000")]
+#[case("45000.6", "H:MM AM/PM", "2:24 PM")]
+#[case("45000.6", "D-MMM-YY", "15-Mar-23")]
+#[case("45000.6", "MMMM D, YYYY", "March 15, 2023")]
+#[case("45000.6", "DDD, MMM D", "Wed, Mar 15")]
+#[case("45000.6", "DDDD", "Wednesday")]
+#[case("45000.6", "MMMMM", "M")]
+#[case("45000.6", "YY", "23")]
+#[case("45000.6", "mmm-YY", "Mar-23")]
+#[case("45000.6", "[H]:MM:SS", "1080014:24:00")]
+#[case("1234.5", r#"#,##0 "HMSDY""#, "1,235 HMSDY")]
+#[case("1234.5", r"0.0 \H", "1234.5 H")]
+#[case("-5", "[RED]0.00", "-5.00")]
+#[case("1234.5", "[MAGENTA]0", "1235")]
+#[case("1234.5", "[DBNum1]0", "1235")]
+fn test_to_formatted_string_upper_case_date_codes(
     #[case] value: &str,
     #[case] format: &str,
     #[case] expected: &str,

@@ -119,13 +119,13 @@ impl RichText {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         xml_read_loop!(
             reader,
             Event::Start(ref e) => match e.name().0 {
                 b"a:p" => {
                     let mut paragraph = Paragraph::default();
-                    paragraph.set_attributes(reader, e);
+                    paragraph.set_attributes(reader, e)?;
                     self.add_paragraph(paragraph);
                 }
                 b"a:bodyPr" => {
@@ -144,7 +144,7 @@ impl RichText {
             },
             Event::End(ref e) => {
                 if e.name().0 == b"c:rich" {
-                    return;
+                    return Ok(());
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "c:rich"),

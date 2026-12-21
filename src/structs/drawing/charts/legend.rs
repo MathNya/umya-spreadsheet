@@ -163,7 +163,7 @@ impl Legend {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         xml_read_loop!(
             reader,
             Event::Start(ref e) => match e.name().into_inner() {
@@ -179,7 +179,7 @@ impl Legend {
                 }
                 b"c:txPr" => {
                     let mut obj = TextProperties::default();
-                    obj.set_attributes(reader, e);
+                    obj.set_attributes(reader, e)?;
                     self.set_text_properties(obj);
                 }
                 _ => (),
@@ -200,7 +200,7 @@ impl Legend {
             },
             Event::End(ref e) => {
                 if  e.name().into_inner() == b"c:legend" {
-                    return;
+                    return Ok(());
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "c:legend"),

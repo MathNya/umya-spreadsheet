@@ -15,6 +15,7 @@ use quick_xml::{
 };
 
 use crate::{
+    XlsxErrorContext,
     helper::{
         coordinate::CellCoordinates,
         formula::{
@@ -577,7 +578,7 @@ impl Cell {
         stylesheet: &Stylesheet,
         empty_flag: bool,
         formula_shared_list: &mut HashMap<u32, (String, Vec<FormulaToken>)>,
-    ) {
+    ) -> crate::Result<()> {
         let mut type_value: String = String::new();
         let mut cell_reference: String = String::new();
 
@@ -600,7 +601,7 @@ impl Cell {
         set_string_from_xml!(self, e, cell_meta_index, "cm");
 
         if empty_flag {
-            return;
+            return Ok(());
         }
 
         let mut buf = Vec::new();
@@ -609,7 +610,7 @@ impl Cell {
                 Ok(Event::Start(ref e)) => match e.name().into_inner() {
                     b"f" => {
                         let mut obj = CellFormula::default();
-                        obj.set_attributes(reader, e, false, &cell_reference, formula_shared_list);
+                        obj.set_attributes(reader, e, false, &cell_reference, formula_shared_list)?;
                         self.cell_value.set_formula_obj(obj);
                     }
                     b"t" => {
@@ -622,7 +623,8 @@ impl Cell {
                         let mut buf = Vec::new();
                         let text = crate::helper::utils::unescape_xml_text(
                             &reader.read_text_into(e.name(), &mut buf).unwrap(),
-                        );
+                        )
+                        .context("failed to unescape `t`")?;
                         self.set_value_string_crate(text);
                         reader.config_mut().trim_text(true);
                     }
@@ -630,7 +632,8 @@ impl Cell {
                         let mut buf = Vec::new();
                         let text = crate::helper::utils::unescape_xml_text(
                             &reader.read_text_into(e.name(), &mut buf).unwrap(),
-                        );
+                        )
+                        .context("failed to unescape `v`")?;
                         // Only a `str` value is text. The others are an index,
                         // a number, a boolean or an error code, which may be
                         // surrounded by whitespace, as in a pretty-printed part.
@@ -665,7 +668,7 @@ impl Cell {
                 Ok(Event::Empty(ref e)) => match e.name().into_inner() {
                     b"f" => {
                         let mut obj = CellFormula::default();
-                        obj.set_attributes(reader, e, true, &cell_reference, formula_shared_list);
+                        obj.set_attributes(reader, e, true, &cell_reference, formula_shared_list)?;
                         self.cell_value.set_formula_obj(obj);
                     }
                     // A self-closing `<v/>` (written by Excel/LibreOffice for
@@ -691,7 +694,7 @@ impl Cell {
                 },
                 Ok(Event::End(ref e)) => {
                     if e.name().into_inner() == b"c" {
-                        return;
+                        return Ok(());
                     }
                 }
                 Ok(Event::Eof) => panic!("Error: Could not find {} end element", "c"),
@@ -883,7 +886,8 @@ mod tests {
             &Stylesheet::default(),
             false,
             &mut formula_shared_list,
-        );
+        )
+        .unwrap();
 
         assert_eq!(cell.value(), "0050");
         assert_eq!(cell.formatted_value(), "0050");
@@ -891,7 +895,7 @@ mod tests {
         assert!(cell.value_number().is_none());
     }
 
-    fn read_cell(xml: &str) -> Cell {
+    fn read_cell(xml: &str) -> crate::Result<Cell> {
         let mut reader = Reader::from_str(xml);
         let cell_start = match reader.read_event().unwrap() {
             Event::Start(event) => event,
@@ -905,8 +909,8 @@ mod tests {
             &Stylesheet::default(),
             false,
             &mut HashMap::new(),
-        );
-        cell
+        )?;
+        Ok(cell)
     }
 
     #[test]
@@ -919,22 +923,28 @@ mod tests {
                 "#CALC!",
             ),
         ] {
-            let cell = read_cell(xml);
+            let cell = read_cell(xml).unwrap();
             assert!(cell.raw_value().is_error(), "{xml}");
             assert_eq!(cell.value(), token, "{xml}");
             assert_eq!(cell.data_type(), "e", "{xml}");
         }
         assert_eq!(
-            read_cell(r#"<c r="A1" t="e"><v>#SPILL!</v></c>"#).raw_value(),
+            read_cell(r#"<c r="A1" t="e"><v>#SPILL!</v></c>"#)
+                .unwrap()
+                .raw_value(),
             &CellRawValue::Error(crate::CellErrorType::Other("#SPILL!".into()))
         );
         assert_eq!(
-            read_cell(r#"<c r="A1" t="e"><v>#N/A</v></c>"#).raw_value(),
+            read_cell(r#"<c r="A1" t="e"><v>#N/A</v></c>"#)
+                .unwrap()
+                .raw_value(),
             &CellRawValue::Error(crate::CellErrorType::NA),
             "a known token keeps its name"
         );
         assert!(
-            read_cell(r#"<c r="A1" t="e"><f>SEQUENCE(3)</f><v>#CALC!</v></c>"#).is_formula(),
+            read_cell(r#"<c r="A1" t="e"><f>SEQUENCE(3)</f><v>#CALC!</v></c>"#)
+                .unwrap()
+                .is_formula(),
             "the formula is kept beside its error"
         );
     }
@@ -965,7 +975,8 @@ mod tests {
             &Stylesheet::default(),
             false,
             &mut formula_shared_list,
-        );
+        )
+        .unwrap();
 
         assert_eq!(cell.formula(), "IF(TRUE,\"\",\"x\")");
         assert_eq!(cell.value(), "");

@@ -149,14 +149,14 @@ impl TextElement {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         xml_read_loop!(
             reader,
             Event::Start(ref e) => {
                 match e.name().into_inner() {
                     b"t" => {
                         let mut obj = Text::default();
-                        obj.set_attributes(reader, e);
+                        obj.set_attributes(reader, e)?;
                         self.text = obj;
                     }
                     b"rPr" => {
@@ -169,7 +169,7 @@ impl TextElement {
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"r" {
-                    return
+                    return Ok(())
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "r")

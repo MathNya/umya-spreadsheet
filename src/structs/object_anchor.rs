@@ -141,7 +141,7 @@ impl ObjectAnchor {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         set_string_from_xml!(self, e, move_with_cells, "moveWithCells");
 
         xml_read_loop!(
@@ -149,17 +149,17 @@ impl ObjectAnchor {
             Event::Start(ref e) => {
                 match e.name().into_inner() {
                     b"from" | b"xdr:from" => {
-                        self.from_marker.set_attributes(reader, e);
+                        self.from_marker.set_attributes(reader, e)?;
                     }
                     b"to" | b"xdr:to" => {
-                        self.to_marker.set_attributes(reader, e);
+                        self.to_marker.set_attributes(reader, e)?;
                     }
                     _ => (),
                 }
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"anchor" {
-                    return
+                    return Ok(())
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "anchor")

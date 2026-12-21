@@ -11,6 +11,7 @@ use quick_xml::{
 };
 
 use crate::{
+    XlsxErrorContext,
     structs::Address,
     writer::driver::{
         write_end_tag,
@@ -58,12 +59,16 @@ impl Formula {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         let mut buf = Vec::new();
         let text = reader.read_text_into(e.name(), &mut buf).unwrap();
         let mut obj = Address::default();
-        obj.set_address(crate::helper::utils::unescape_xml_text(&text));
+        obj.set_address(
+            crate::helper::utils::unescape_xml_text(&text)
+                .context("failed to unescape xml text")?,
+        );
         self.value = obj;
+        Ok(())
     }
 
     #[inline]

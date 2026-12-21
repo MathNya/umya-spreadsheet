@@ -245,13 +245,13 @@ impl DataLabels {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         xml_read_loop!(
             reader,
             Event::Start(ref e) => {
                 if e.name().into_inner() == b"c:txPr" {
                     let mut obj = TextProperties::default();
-                    obj.set_attributes(reader, e);
+                    obj.set_attributes(reader, e)?;
                     self.set_text_properties(obj);
                 }
             },
@@ -285,7 +285,7 @@ impl DataLabels {
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"c:dLbls" {
-                    return
+                    return Ok(())
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "c:dLbls")

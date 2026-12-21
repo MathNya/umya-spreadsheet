@@ -118,7 +118,7 @@ impl Paragraph {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         xml_read_loop!(
             reader,
             ref n @ (Event::Empty(ref e) | Event::Start(ref e)) => {
@@ -129,7 +129,7 @@ impl Paragraph {
                     }
                     b"a:r" => {
                         let mut run = Run::default();
-                        run.set_attributes(reader, e);
+                        run.set_attributes(reader, e)?;
                         self.add_run(run);
                     }
                     b"a:endParaRPr" => {
@@ -142,7 +142,7 @@ impl Paragraph {
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"a:p" {
-                    return;
+                    return Ok(());
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "a:p")

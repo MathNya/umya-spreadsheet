@@ -327,7 +327,7 @@ impl SeriesAxis {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         xml_read_loop!(
             reader,
             Event::Start(ref e) => {
@@ -337,7 +337,7 @@ impl SeriesAxis {
                     }
                     b"c:title" => {
                         let mut obj = Title::default();
-                        obj.set_attributes(reader, e);
+                        obj.set_attributes(reader, e)?;
                         self.set_title(obj);
                     }
                     b"c:majorGridlines" => {
@@ -384,7 +384,7 @@ impl SeriesAxis {
             },
             Event::End(ref e) => {
                 if e.name().0 == b"c:serAx" {
-                    return;
+                    return Ok(());
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "c:serAx")

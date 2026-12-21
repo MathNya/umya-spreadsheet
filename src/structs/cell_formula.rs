@@ -10,6 +10,7 @@ use quick_xml::{
 };
 
 use crate::{
+    XlsxErrorContext as _,
     helper::{
         coordinate::index_from_coordinate,
         formula::{
@@ -294,7 +295,7 @@ impl CellFormula {
         is_empty: bool,
         cell_reference_str: &str,
         formula_shared_list: &mut HashMap<u32, (String, Vec<FormulaToken>)>,
-    ) {
+    ) -> crate::Result<()> {
         set_string_from_xml!(self, e, bx, "bx");
         set_string_from_xml!(self, e, calculate_cell, "ca");
         set_string_from_xml!(self, e, data_table_2d, "dt2D");
@@ -310,8 +311,10 @@ impl CellFormula {
         if !is_empty {
             let mut buf = Vec::new();
             let text = reader.read_text_into(e.name(), &mut buf).unwrap();
-            self.text
-                .set_value(crate::helper::utils::unescape_xml_text(&text));
+            self.text.set_value(
+                crate::helper::utils::unescape_xml_text(&text)
+                    .context("failed to unescape xml text")?,
+            );
         }
 
         // Shared
@@ -321,10 +324,10 @@ impl CellFormula {
                     let parent_cell = index_from_coordinate(parent_cell_reference_str);
                     let self_cell = index_from_coordinate(cell_reference_str);
                     let (Some(parent_col_num), Some(parent_row_num), ..) = parent_cell else {
-                        return;
+                        return Ok(());
                     };
                     let (Some(self_col_num), Some(self_row_num), ..) = self_cell else {
-                        return;
+                        return Ok(());
                     };
 
                     // Shared-formula sibling rebasing: translate every
@@ -359,6 +362,7 @@ impl CellFormula {
                 }
             }
         }
+        Ok(())
     }
 
     #[inline]
