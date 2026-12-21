@@ -139,19 +139,19 @@ impl PieChart {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         xml_read_loop!(
             reader,
             Event::Start(ref e) => {
                 match e.name().0 {
                     b"c:ser" => {
                         let mut obj = AreaChartSeries::default();
-                        obj.set_attributes(reader, e);
+                        obj.set_attributes(reader, e)?;
                         self.area_chart_series_list_mut()
                             .add_area_chart_series(obj);
                         }
                     b"c:dLbls" => {
-                        self.data_labels.set_attributes(reader, e);
+                        self.data_labels.set_attributes(reader, e)?;
                     }
                     _ => (),
                 }
@@ -169,7 +169,7 @@ impl PieChart {
             },
             Event::End(ref e) => {
                 if e.name().0 == b"c:pieChart" {
-                    return;
+                    return Ok(());
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "c:pieChart")

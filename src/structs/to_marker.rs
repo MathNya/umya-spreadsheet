@@ -11,6 +11,7 @@ use quick_xml::{
 };
 
 use crate::{
+    XlsxErrorContext,
     reader::driver::xml_read_loop,
     writer::driver::{
         write_end_tag,
@@ -127,7 +128,7 @@ impl ToMarker {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         xml_read_loop!(
             reader,
             Event::Start(ref e) => {
@@ -136,28 +137,28 @@ impl ToMarker {
                         let mut buf = Vec::new();
                         let text = crate::helper::utils::unescape_xml_text(
                             &reader.read_text_into(e.name(), &mut buf).unwrap()
-                        );
+                        ).context("failed to unescape `xdr:col`")?;
                         self.col = text.parse::<usize>().unwrap();
                     }
                     b"xdr:colOff" => {
                         let mut buf = Vec::new();
                         let text = crate::helper::utils::unescape_xml_text(
                             &reader.read_text_into(e.name(), &mut buf).unwrap()
-                        );
+                        ).context("failed to unescape `xdr:colOff`")?;
                         self.col_off = text.parse::<usize>().unwrap();
                     }
                     b"xdr:row" => {
                         let mut buf = Vec::new();
                         let text = crate::helper::utils::unescape_xml_text(
                             &reader.read_text_into(e.name(), &mut buf).unwrap()
-                        );
+                        ).context("failed to unescape `xdr:row`")?;
                         self.row = text.parse::<usize>().unwrap();
                     }
                     b"xdr:rowOff" => {
                         let mut buf = Vec::new();
                         let text = crate::helper::utils::unescape_xml_text(
                             &reader.read_text_into(e.name(), &mut buf).unwrap()
-                        );
+                        ).context("failed to unescape `xdr:rowOff`")?;
                         self.row_off = text.parse::<usize>().unwrap();
                     }
                     _ => (),
@@ -165,7 +166,7 @@ impl ToMarker {
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"to" {
-                    return
+                    return Ok(())
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "to")

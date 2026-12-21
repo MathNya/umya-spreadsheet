@@ -7,10 +7,13 @@ use quick_xml::{
     events::BytesStart,
 };
 
-use crate::writer::driver::{
-    write_end_tag,
-    write_start_tag,
-    write_text_node,
+use crate::{
+    XlsxErrorContext as _,
+    writer::driver::{
+        write_end_tag,
+        write_start_tag,
+        write_text_node,
+    },
 };
 
 #[derive(Clone, Default, Debug)]
@@ -42,10 +45,14 @@ impl Formula2 {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         let mut buf = Vec::new();
         let text = reader.read_text_into(e.name(), &mut buf).unwrap();
-        self.set_text(crate::helper::utils::unescape_xml_text(&text));
+        self.set_text(
+            crate::helper::utils::unescape_xml_text(&text)
+                .context("failed to unescape xml text")?,
+        );
+        Ok(())
     }
 
     #[inline]

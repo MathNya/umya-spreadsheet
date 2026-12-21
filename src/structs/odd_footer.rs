@@ -8,6 +8,7 @@ use quick_xml::{
 };
 
 use crate::{
+    XlsxErrorContext as _,
     structs::StringValue,
     writer::driver::{
         write_end_tag,
@@ -61,10 +62,14 @@ impl OddFooter {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         let mut buf = Vec::new();
         let text = reader.read_text_into(e.name(), &mut buf).unwrap();
-        self.set_value(crate::helper::utils::unescape_xml_text(&text));
+        self.set_value(
+            crate::helper::utils::unescape_xml_text(&text)
+                .context("failed to unescape xml text")?,
+        );
+        Ok(())
     }
 
     #[inline]

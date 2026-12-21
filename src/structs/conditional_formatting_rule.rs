@@ -416,7 +416,7 @@ impl ConditionalFormattingRule {
         e: &BytesStart,
         differential_formats: &DifferentialFormats,
         empty_flag: bool,
-    ) {
+    ) -> crate::Result<()> {
         set_string_from_xml!(self, e, r#type, "type");
         set_string_from_xml!(self, e, operator, "operator");
 
@@ -442,7 +442,7 @@ impl ConditionalFormattingRule {
         set_string_from_xml!(self, e, equal_average, "equalAverage");
 
         if empty_flag {
-            return;
+            return Ok(());
         }
 
         xml_read_loop!(
@@ -466,7 +466,7 @@ impl ConditionalFormattingRule {
                     }
                     b"formula" => {
                         let mut obj = Formula::default();
-                        obj.set_attributes(reader, e);
+                        obj.set_attributes(reader, e)?;
                         self.formula = Some(Box::new(obj));
                     }
                     _ => (),
@@ -474,10 +474,10 @@ impl ConditionalFormattingRule {
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"cfRule" {
-                    return
+                    return Ok(())
                 }
             },
-            Event::Eof => return
+            Event::Eof => return Ok(())
         );
     }
 

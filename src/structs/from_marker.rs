@@ -11,6 +11,7 @@ use quick_xml::{
 };
 
 use crate::{
+    XlsxErrorContext,
     reader::driver::xml_read_loop,
     writer::driver::{
         write_end_tag,
@@ -136,7 +137,7 @@ impl FromMarker {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         xml_read_loop!(
             reader,
             Event::Start(ref e) => match e.name().into_inner() {
@@ -144,35 +145,35 @@ impl FromMarker {
                     let mut buf = Vec::new();
                     let text = crate::helper::utils::unescape_xml_text(
                         &reader.read_text_into(e.name(), &mut buf).unwrap()
-                    );
+                    ).context("failed to unescape `col`")?;
                     self.col = text.parse::<usize>().unwrap();
                 }
                 b"xdr:colOff" => {
                     let mut buf = Vec::new();
                     let text = crate::helper::utils::unescape_xml_text(
                         &reader.read_text_into(e.name(), &mut buf).unwrap()
-                    );
+                    ).context("failed to unescape `colOff`")?;
                     self.col_off = text.parse::<usize>().unwrap();
                 }
                 b"xdr:row" => {
                     let mut buf = Vec::new();
                     let text = crate::helper::utils::unescape_xml_text(
                         &reader.read_text_into(e.name(), &mut buf).unwrap()
-                    );
+                    ).context("failed to unescape `row`")?;
                     self.row = text.parse::<usize>().unwrap();
                 }
                 b"xdr:rowOff" => {
                     let mut buf = Vec::new();
                     let text = crate::helper::utils::unescape_xml_text(
                         &reader.read_text_into(e.name(), &mut buf).unwrap()
-                    );
+                    ).context("failed to unescape `rowOff`")?;
                     self.row_off = text.parse::<usize>().unwrap();
                 }
                 _ => (),
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"from" {
-                    return
+                    return Ok(())
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "from")

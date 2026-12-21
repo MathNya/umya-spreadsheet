@@ -228,7 +228,7 @@ impl ChartSpace {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         xml_read_loop!(
             reader,
             Event::Start(ref e) => match e.name().into_inner() {
@@ -238,7 +238,7 @@ impl ChartSpace {
                     self.set_style(obj);
                 }
                 b"c:chart" => {
-                    self.chart.set_attributes(reader, e);
+                    self.chart.set_attributes(reader, e)?;
                 }
                 b"c:printSettings" => {
                     let mut obj = PrintSettings::default();
@@ -273,7 +273,7 @@ impl ChartSpace {
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"c:chartSpace" {
-                    return;
+                    return Ok(());
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "c:chartSpace"),

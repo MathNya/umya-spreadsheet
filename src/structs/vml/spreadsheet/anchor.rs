@@ -7,6 +7,7 @@ use quick_xml::{
 };
 
 use crate::{
+    XlsxErrorContext,
     helper::coordinate::{
         adjustment_insert_coordinate,
         adjustment_remove_coordinate,
@@ -248,11 +249,12 @@ impl Anchor {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         let mut buf = Vec::new();
         let text = crate::helper::utils::unescape_xml_text(
             &reader.read_text_into(e.name(), &mut buf).unwrap(),
-        );
+        )
+        .context("failed to unescape attribute value")?;
         let mut split_str = text.split(',');
         self.set_left_column(Self::number(split_str.next()));
         self.set_left_offset(Self::number(split_str.next()));
@@ -262,6 +264,7 @@ impl Anchor {
         self.set_right_offset(Self::number(split_str.next()));
         self.set_bottom_row(Self::number(split_str.next()));
         self.set_bottom_offset(Self::number(split_str.next()));
+        Ok(())
     }
 
     #[inline]

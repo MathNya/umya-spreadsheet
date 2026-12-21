@@ -396,7 +396,7 @@ impl Shape {
         reader: &mut Reader<R>,
         e: &BytesStart,
         drawing_relationships: Option<&RawRelationships>,
-    ) {
+    ) -> crate::Result<()> {
         set_string_from_xml!(self, e, r_type, "type");
         set_string_from_xml!(self, e, style, "style");
         set_string_from_xml!(self, e, filled, "filled");
@@ -444,12 +444,12 @@ impl Shape {
                 match e.name().into_inner() {
                 b"v:textbox" => {
                     let mut obj = TextBox::default();
-                    obj.set_attributes(reader, e);
+                    obj.set_attributes(reader, e)?;
                     self.set_text_box(obj);
                 }
                 b"x:ClientData" => {
                     let mut obj = ClientData::default();
-                    obj.set_attributes(reader, e);
+                    obj.set_attributes(reader, e)?;
                     self.set_client_data(obj);
                 }
                 _ => (),
@@ -457,7 +457,7 @@ impl Shape {
             },
             Event::End(ref e) => {
                 if  e.name().into_inner() == b"v:shape" {
-                    return
+                    return Ok(())
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "v:shape")

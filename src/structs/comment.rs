@@ -286,7 +286,7 @@ impl Comment {
         reader: &mut Reader<R>,
         e: &BytesStart,
         authors: &[String],
-    ) {
+    ) -> crate::Result<()> {
         let coordinate = get_attribute(e, b"ref").unwrap();
         self.coordinate_mut().set_coordinate(coordinate);
 
@@ -304,12 +304,12 @@ impl Comment {
             reader,
             Event::Start(ref e) => {
                 if e.name().into_inner() == b"text" {
-                    self.text_mut().set_attributes(reader, e);
+                    self.text_mut().set_attributes(reader, e)?;
                 }
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"comment" {
-                    return
+                    return Ok(())
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "comment")

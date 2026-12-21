@@ -320,7 +320,7 @@ impl DataValidation {
         reader: &mut Reader<R>,
         e: &BytesStart,
         empty_flg: bool,
-    ) {
+    ) -> crate::Result<()> {
         if let Some(v) = get_attribute(e, b"type") {
             self.r#type.set_value_string(v);
         }
@@ -370,7 +370,7 @@ impl DataValidation {
         }
 
         if empty_flg {
-            return;
+            return Ok(());
         }
 
         xml_read_loop!(
@@ -379,12 +379,12 @@ impl DataValidation {
                 match e.name().into_inner() {
                     b"formula1" => {
                         let mut obj = Formula1::default();
-                        obj.set_attributes(reader, e);
+                        obj.set_attributes(reader, e)?;
                         *self.formula1 = obj;
                     }
                     b"formula2" => {
                         let mut obj = Formula2::default();
-                        obj.set_attributes(reader, e);
+                        obj.set_attributes(reader, e)?;
                         *self.formula2 = obj;
                     }
                     _ => (),
@@ -392,7 +392,7 @@ impl DataValidation {
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"dataValidation" {
-                    return
+                    return Ok(())
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "dataValidation")
@@ -597,7 +597,7 @@ mod tests {
             panic!("expected Start dataValidation");
         };
         let mut dv = DataValidation::default();
-        dv.set_attributes(&mut reader, &e, false);
+        dv.set_attributes(&mut reader, &e, false).unwrap();
         assert_eq!(
             dv.formula1(),
             "\"0–3 years ago,4–5 years ago,6–7 years ago\"",
@@ -621,7 +621,7 @@ mod tests {
             panic!("expected Start dataValidation");
         };
         let mut dv = DataValidation::default();
-        dv.set_attributes(&mut reader, &e, false);
+        dv.set_attributes(&mut reader, &e, false).unwrap();
         assert_eq!(dv.formula1(), "\"petrol,diesel,LPG,electric\"");
     }
 

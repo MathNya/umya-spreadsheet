@@ -392,7 +392,7 @@ impl Chart {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         // Reset legend presence so "no legend in source" round-trips through
         // the writer. Default-constructed Charts have `legend_present == true`
         // for backwards compatibility; on a real read we start over and let
@@ -403,7 +403,7 @@ impl Chart {
             Event::Start(ref e) => match e.name().into_inner() {
                 b"c:title" => {
                     let mut obj = Title::default();
-                    obj.set_attributes(reader, e);
+                    obj.set_attributes(reader, e)?;
                     self.set_title(obj);
                 }
                 b"c:view3D" => {
@@ -427,10 +427,10 @@ impl Chart {
                     self.set_back_wall(obj);
                 }
                 b"c:plotArea" => {
-                    self.plot_area.set_attributes(reader, e);
+                    self.plot_area.set_attributes(reader, e)?;
                 }
                 b"c:legend" => {
-                    self.legend.set_attributes(reader, e);
+                    self.legend.set_attributes(reader, e)?;
                     self.legend_present = true;
                 }
                 _ => (),
@@ -452,7 +452,7 @@ impl Chart {
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"c:chart" {
-                    return;
+                    return Ok(());
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "c:chart"),

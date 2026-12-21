@@ -241,17 +241,17 @@ impl OneCellAnchor {
         reader: &mut Reader<R>,
         _e: &BytesStart,
         drawing_relationships: Option<&RawRelationships>,
-    ) {
+    ) -> crate::Result<()> {
         xml_read_loop!(
             reader,
             Event::Start(ref e) => {
                 match e.name().into_inner() {
                     b"xdr:from" | b"from" => {
-                        self.from_marker.set_attributes(reader, e);
+                        self.from_marker.set_attributes(reader, e)?;
                     }
                     b"xdr:grpSp" | b"grpSp" => {
                         let mut obj = GroupShape::default();
-                        obj.set_attributes(reader, e, drawing_relationships);
+                        obj.set_attributes(reader, e, drawing_relationships)?;
                         self.set_group_shape(obj);
                     }
                     b"xdr:graphicFrame" | b"graphicFrame" => {
@@ -261,7 +261,7 @@ impl OneCellAnchor {
                     }
                     b"xdr:sp" | b"sp" => {
                         let mut obj = Shape::default();
-                        obj.set_attributes(reader, e, drawing_relationships);
+                        obj.set_attributes(reader, e, drawing_relationships)?;
                         self.set_shape(obj);
                     }
                     b"xdr:pic" | b"pic" => {
@@ -279,7 +279,7 @@ impl OneCellAnchor {
             },
             Event::End(ref e) => {
                 if matches!(e.name().into_inner(), b"xdr:oneCellAnchor" | b"oneCellAnchor") {
-                    return
+                    return Ok(())
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "oneCellAnchor")

@@ -107,7 +107,7 @@ impl ConditionalFormatting {
         reader: &mut Reader<R>,
         e: &BytesStart,
         differential_formats: &DifferentialFormats,
-    ) {
+    ) -> crate::Result<()> {
         if let Some(v) = get_attribute(e, b"sqref") {
             self.sequence_of_references.set_sqref(v);
         }
@@ -118,13 +118,13 @@ impl ConditionalFormatting {
                 let is_empty = matches!(n, Event::Empty(_));
                 if e.name().into_inner() == b"cfRule" {
                     let mut obj = ConditionalFormattingRule::default();
-                    obj.set_attributes(reader, e, differential_formats, is_empty);
+                    obj.set_attributes(reader, e, differential_formats, is_empty)?;
                     self.conditional_collection.push(obj);
                 }
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"conditionalFormatting" {
-                    return
+                    return Ok(())
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "conditionalFormatting")

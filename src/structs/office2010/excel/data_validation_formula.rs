@@ -44,21 +44,21 @@ macro_rules! data_validation_formula {
                 &mut self,
                 reader: &mut quick_xml::Reader<R>,
                 _e: &quick_xml::events::BytesStart,
-            ) {
+            ) -> crate::Result<()> {
                 let mut buf = Vec::new();
                 loop {
                     match reader.read_event_into(&mut buf) {
                         Ok(quick_xml::events::Event::Start(ref e)) => {
                             if e.name().into_inner() == b"xm:f" {
                                 let mut obj = crate::structs::office::excel::Formula::default();
-                                obj.set_attributes(reader, e);
+                                obj.set_attributes(reader, e)?;
                                 self.value = obj;
-                                return;
+                                return Ok(());
                             }
                         }
                         Ok(quick_xml::events::Event::End(ref e)) => {
                             if e.name().into_inner() == Self::TAG.as_bytes() {
-                                return;
+                                return Ok(());
                             }
                         }
                         Ok(quick_xml::events::Event::Eof) => {

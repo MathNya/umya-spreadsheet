@@ -13,6 +13,7 @@ use quick_xml::{
 };
 
 use crate::{
+    XlsxErrorContext as _,
     reader::driver::{
         get_attribute,
         xml_read_loop,
@@ -155,7 +156,7 @@ impl CustomDocumentProperty {
         reader: &mut Reader<R>,
         e: &BytesStart,
         empty_flag: bool,
-    ) {
+    ) -> crate::Result<()> {
         for (attr, field) in [
             ("name", &mut self.name),
             ("linkTarget", &mut self.link_target),
@@ -166,7 +167,7 @@ impl CustomDocumentProperty {
         }
 
         if empty_flag {
-            return;
+            return Ok(());
         }
 
         xml_read_loop!(
@@ -177,35 +178,35 @@ impl CustomDocumentProperty {
                         let mut buf = Vec::new();
                         let text = crate::helper::utils::unescape_xml_text(
                             &reader.read_text_into(e.name(), &mut buf).unwrap()
-                        );
+                        ).context("failed to unescape `vt:lpwstr`")?;
                         self.set_value_string(text);
                     }
                     b"vt:filetime" =>{
                         let mut buf = Vec::new();
                         let text = crate::helper::utils::unescape_xml_text(
                             &reader.read_text_into(e.name(), &mut buf).unwrap()
-                        );
+                        ).context("failed to unescape `vt:filetime`")?;
                         self.set_value_date_manual(text);
                     }
                     b"vt:i4"=> {
                         let mut buf = Vec::new();
                         let text = crate::helper::utils::unescape_xml_text(
                             &reader.read_text_into(e.name(), &mut buf).unwrap()
-                        );
+                        ).context("failed to unescape `vt:i4`")?;
                         self.set_value_number(text.parse::<i32>().unwrap());
                     }
                     b"vt:bool"=> {
                         let mut buf = Vec::new();
                         let text = crate::helper::utils::unescape_xml_text(
                             &reader.read_text_into(e.name(), &mut buf).unwrap()
-                        );
+                        ).context("failed to unescape `vt:bool`")?;
                         self.set_value_bool(matches!(text.as_str(), "true" | "1"));
                     }
                     _=>{}
                 }
             },
             Event::End(ref e) => {
-                if e.name().into_inner() == b"property" {return}
+                if e.name().into_inner() == b"property" {return Ok(())}
             },
             Event::Eof => panic!("Error: Could not find {} end element", "property")
         );

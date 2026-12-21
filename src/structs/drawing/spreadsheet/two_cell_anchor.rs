@@ -336,7 +336,7 @@ impl TwoCellAnchor {
         reader: &mut Reader<R>,
         e: &BytesStart,
         drawing_relationships: Option<&RawRelationships>,
-    ) {
+    ) -> crate::Result<()> {
         set_string_from_xml!(self, e, edit_as, "editAs");
 
         xml_read_loop!(
@@ -344,14 +344,14 @@ impl TwoCellAnchor {
             Event::Start(ref e) => {
                 match e.name().into_inner() {
                 b"xdr:from" | b"from" => {
-                    self.from_marker.set_attributes(reader, e);
+                    self.from_marker.set_attributes(reader, e)?;
                 }
                 b"xdr:to" | b"to" => {
-                    self.to_marker.set_attributes(reader, e);
+                    self.to_marker.set_attributes(reader, e)?;
                 }
                 b"xdr:grpSp" | b"grpSp" => {
                     let mut obj = GroupShape::default();
-                    obj.set_attributes(reader, e, drawing_relationships);
+                    obj.set_attributes(reader, e, drawing_relationships)?;
                     self.set_group_shape(obj);
                 }
                 b"xdr:graphicFrame" | b"graphicFrame" => {
@@ -361,7 +361,7 @@ impl TwoCellAnchor {
                 }
                 b"xdr:sp" | b"sp" => {
                     let mut obj = Shape::default();
-                    obj.set_attributes(reader, e, drawing_relationships);
+                    obj.set_attributes(reader, e, drawing_relationships)?;
                     self.set_shape(obj);
                 }
                 b"xdr:cxnSp" | b"cxnSp" => {
@@ -379,7 +379,7 @@ impl TwoCellAnchor {
             },
             Event::End(ref e) => {
                 if matches!(e.name().into_inner(), b"xdr:twoCellAnchor" | b"twoCellAnchor") {
-                    return
+                    return Ok(())
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "twoCellAnchor")

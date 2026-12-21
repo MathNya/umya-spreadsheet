@@ -100,7 +100,7 @@ impl ThreadedComment {
         &mut self,
         reader: &mut Reader<R>,
         e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         let coordinate = get_attribute(e, b"ref").unwrap();
         self.coordinate_mut().set_coordinate(coordinate);
 
@@ -111,12 +111,12 @@ impl ThreadedComment {
             reader,
             Event::Start(ref e) => {
                 if e.name().into_inner() == b"text" {
-                    self.threaded_comment_text.set_attributes(reader, e);
+                    self.threaded_comment_text.set_attributes(reader, e)?;
                 }
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"threadedComment" {
-                    return
+                    return Ok(())
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "threadedComment")

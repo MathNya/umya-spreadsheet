@@ -131,7 +131,7 @@ impl SharedStringItem {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         let mut vec_text_element: Vec<TextElement> = Vec::new();
 
         xml_read_loop!(
@@ -140,12 +140,12 @@ impl SharedStringItem {
                 match e.name().into_inner() {
                     b"t" => {
                         let mut obj = Text::default();
-                        obj.set_attributes(reader, e);
+                        obj.set_attributes(reader, e)?;
                         self.set_text(obj);
                     }
                     b"r" => {
                         let mut obj = TextElement::default();
-                        obj.set_attributes(reader, e);
+                        obj.set_attributes(reader, e)?;
                         vec_text_element.push(obj);
                     }
                     b"rPh" => {
@@ -161,7 +161,7 @@ impl SharedStringItem {
                         obj.set_rich_text_elements(vec_text_element);
                         self.set_rich_text(obj);
                     }
-                    return;
+                    return Ok(());
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "si")

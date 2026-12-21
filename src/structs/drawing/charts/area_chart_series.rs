@@ -464,7 +464,7 @@ impl AreaChartSeries {
         &mut self,
         reader: &mut Reader<R>,
         _e: &BytesStart,
-    ) {
+    ) -> crate::Result<()> {
         xml_read_loop!(
             reader,
             ref n @ (Event::Empty(ref e) | Event::Start(ref e)) => {
@@ -472,7 +472,7 @@ impl AreaChartSeries {
                 match e.name().into_inner() {
                     b"c:tx" => {
                         let mut obj = ChartText::default();
-                        obj.set_attributes(reader, e);
+                        obj.set_attributes(reader, e)?;
                         self.set_chart_text(obj);
                     }
                     b"c:marker" => {
@@ -487,32 +487,32 @@ impl AreaChartSeries {
                 }
                 b"c:cat" => {
                     let mut obj = CategoryAxisData::default();
-                    obj.set_attributes(reader, e);
+                    obj.set_attributes(reader, e)?;
                     self.set_category_axis_data(obj);
                 }
                 b"c:val" => {
                     let mut obj = Values::default();
-                    obj.set_attributes(reader, e);
+                    obj.set_attributes(reader, e)?;
                     self.set_values(obj);
                 }
                 b"c:xVal" => {
                     let mut obj = XValues::default();
-                    obj.set_attributes(reader, e);
+                    obj.set_attributes(reader, e)?;
                     self.set_x_values(obj);
                 }
                 b"c:yVal" => {
                     let mut obj = YValues::default();
-                    obj.set_attributes(reader, e);
+                    obj.set_attributes(reader, e)?;
                     self.set_y_values(obj);
                 }
                 b"c:bubbleSize" => {
                     let mut obj = BubbleSize::default();
-                    obj.set_attributes(reader, e);
+                    obj.set_attributes(reader, e)?;
                     self.set_bubble_size(obj);
                 }
                 b"c:dLbls" => {
                     let mut obj = DataLabels::default();
-                    obj.set_attributes(reader, e);
+                    obj.set_attributes(reader, e)?;
                     self.set_data_labels(obj);
                 }
                 b"c:idx" => {
@@ -546,7 +546,7 @@ impl AreaChartSeries {
             },
             Event::End(ref e) => {
                 if e.name().into_inner() == b"c:ser" {
-                    return;
+                    return Ok(());
                 }
             },
             Event::Eof => panic!("Error: Could not find {} end element", "c:ser"),
