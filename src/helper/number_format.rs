@@ -764,6 +764,32 @@ fn test_to_formatted_string_minutes_or_month(
     assert_eq!(expected, to_formatted_string(value, format));
 }
 
+// `mmmmm` is the first letter of the month and six or more `m` the full name.
+// Expected values are from Excel.
+#[cfg(test)]
+#[rstest::rstest]
+#[case("44941.6", "mmmmm", "J")]
+#[case("45000.6", "mmmmm", "M")]
+#[case("45184.6", "mmmmm", "S")]
+#[case("45275.6", "mmmmm", "D")]
+#[case("45275.6", "d-mmmmm", "15-D")]
+#[case("45275.6", "dd mmmmm yy", "15 D 23")]
+#[case("45000.6", "mmmmm-yy", "M-23")]
+#[case("45000.6", "mmmmm/mmmmm", "M/M")]
+#[case("45000.6", r#""mmmmm" mmmmm"#, "mmmmm M")]
+#[case("45000.6", "h:mm mmmmm", "14:24 M")]
+#[case("45000.6", "[$-409]mmmmm", "M")]
+#[case("45000.6", "mmmmmm", "March")]
+#[case("45275.6", "mmmmmmm", "December")]
+#[case("45000.6", "mmmmmmmmmm", "March")]
+fn test_to_formatted_string_month_first_letter(
+    #[case] value: &str,
+    #[case] format: &str,
+    #[case] expected: &str,
+) {
+    assert_eq!(expected, to_formatted_string(value, format));
+}
+
 #[test]
 fn test_to_formatted_string_zero_section_with_only_escaped_literals() {
     let format = r"#,##0_);[Red]\(#,##0\);\-\ \ ";
