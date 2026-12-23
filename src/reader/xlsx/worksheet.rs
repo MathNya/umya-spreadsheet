@@ -147,6 +147,30 @@ fn read_from_reader<R: io::BufRead>(
                 obj.set_attributes(&mut reader, e, false);
                 worksheet.set_auto_filter_obj(obj);
             }
+            b"customSheetViews" => {
+                // A custom sheet view carries its own autoFilter (and
+                // selection), which belongs to that view rather than to the
+                // worksheet. Skip the whole subtree so it cannot replace
+                // the worksheet autoFilter read above.
+                let mut depth = 1usize;
+                try_xml_read_loop!(
+                    reader,
+                    Event::Start(ref e) => {
+                        if e.name().into_inner() == b"customSheetViews" {
+                            depth += 1;
+                        }
+                    },
+                    Event::End(ref e) => {
+                        if e.name().into_inner() == b"customSheetViews" {
+                            depth -= 1;
+                            if depth == 0 {
+                                break;
+                            }
+                        }
+                    },
+                    Event::Eof => break
+                );
+            }
             b"cols" => {
                 let mut obj = Columns::default();
                 obj.set_attributes(&mut reader, e, stylesheet);
