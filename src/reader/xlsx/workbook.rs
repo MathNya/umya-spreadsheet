@@ -10,6 +10,7 @@ use super::{
     driver::{
         get_attribute,
         get_required_attribute,
+        try_xml_read_loop,
     },
 };
 use crate::{
@@ -22,7 +23,6 @@ use crate::{
         WorkbookView,
         Worksheet,
     },
-    try_xml_read_loop,
 };
 
 pub(crate) fn read<R: io::Read + io::Seek>(

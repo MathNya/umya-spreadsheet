@@ -8,11 +8,11 @@ use quick_xml::{
 use super::XlsxError;
 use crate::{
     helper::const_str::PKG_SHARED_STRINGS,
+    reader::driver::try_xml_read_loop,
     structs::{
         SharedStringTable,
         Workbook,
     },
-    try_xml_read_loop,
 };
 
 pub(crate) fn read<R: io::Read + io::Seek>(

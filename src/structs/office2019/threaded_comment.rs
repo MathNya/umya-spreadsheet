@@ -15,14 +15,16 @@ use crate::{
     DateTimeValue,
     StringValue,
     office2019::threaded_comment_text::ThreadedCommentText,
-    reader::driver::get_attribute,
-    set_string_from_xml,
+    reader::driver::{
+        get_attribute,
+        set_string_from_xml,
+        xml_read_loop,
+    },
     traits::AdjustmentCoordinate,
     writer::driver::{
         write_end_tag,
         write_start_tag,
     },
-    xml_read_loop,
 };
 
 #[derive(Clone, Default, Debug)]

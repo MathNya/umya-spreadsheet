@@ -5,6 +5,7 @@ use quick_xml::{
 
 use crate::{
     XlsxError,
+    reader::driver::try_xml_read_loop,
     structs::{
         Worksheet,
         raw::{
@@ -13,7 +14,6 @@ use crate::{
         },
         vml::Shape,
     },
-    try_xml_read_loop,
 };
 
 pub(crate) fn read(

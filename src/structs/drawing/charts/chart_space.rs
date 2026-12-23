@@ -25,6 +25,7 @@ use crate::{
         DRAWINGML_MAIN_NS,
         REL_OFC_NS,
     },
+    reader::driver::xml_read_loop,
     structs::{
         Workbook,
         office2010::drawing::charts::Style,
@@ -34,7 +35,6 @@ use crate::{
         write_end_tag,
         write_start_tag,
     },
-    xml_read_loop,
 };
 
 #[derive(Clone, Default, Debug)]

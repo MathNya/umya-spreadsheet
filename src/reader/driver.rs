@@ -14,7 +14,6 @@ use crate::{
     XlsxErrorKind,
 };
 
-#[macro_export]
 macro_rules! xml_read_loop {
     ($reader:ident $(,$pat:pat => $result:expr)+ $(,)?) => {
         let mut buf = Vec::new();
@@ -34,12 +33,11 @@ macro_rules! xml_read_loop {
     };
 }
 
-pub(crate) use crate::xml_read_loop;
+pub(crate) use xml_read_loop;
 
 /// Same as `xml_read_loop!`, but returns the XML error from the enclosing
 /// function instead of panicking. The function must return
 /// `Result<_, XlsxError>`.
-#[macro_export]
 macro_rules! try_xml_read_loop {
     ($reader:ident $(,$pat:pat => $result:expr)+ $(,)?) => {
         let mut buf = Vec::new();
@@ -59,9 +57,8 @@ macro_rules! try_xml_read_loop {
     };
 }
 
-pub(crate) use crate::try_xml_read_loop;
+pub(crate) use try_xml_read_loop;
 
-#[macro_export]
 macro_rules! set_string_from_xml {
     ($self:ident, $e:ident, $attr:ident, $xml_attr:expr) => {{
         if let Some(v) = get_attribute($e, $xml_attr.as_bytes()) {
@@ -70,7 +67,7 @@ macro_rules! set_string_from_xml {
     }};
 }
 
-pub(crate) use crate::set_string_from_xml;
+pub(crate) use set_string_from_xml;
 
 pub(crate) fn normalize_path(path: &str) -> PathBuf {
     let path = Path::new(path);

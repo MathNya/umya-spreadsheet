@@ -15,10 +15,10 @@ use crate::{
     reader::driver::{
         get_attribute,
         set_string_from_xml,
+        xml_read_loop,
     },
     structs::Int64Value,
     writer::driver::write_start_tag,
-    xml_read_loop,
 };
 
 #[derive(Clone, Default, Debug)]

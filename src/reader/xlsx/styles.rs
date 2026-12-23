@@ -8,11 +8,11 @@ use quick_xml::{
 use super::XlsxError;
 use crate::{
     helper::const_str::PKG_STYLES,
+    reader::driver::try_xml_read_loop,
     structs::{
         Stylesheet,
         Workbook,
     },
-    try_xml_read_loop,
 };
 
 pub fn read<R: io::Read + io::Seek>(

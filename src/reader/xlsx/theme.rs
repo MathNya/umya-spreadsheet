@@ -7,8 +7,8 @@ use quick_xml::{
 
 use super::XlsxError;
 use crate::{
+    reader::driver::try_xml_read_loop,
     structs::drawing::Theme,
-    try_xml_read_loop,
 };
 
 pub fn read<R: io::Read + io::Seek>(

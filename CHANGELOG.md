@@ -1,5 +1,6 @@
 # Change Detail -> Unreleased
 ### Breaking Changes
+* [#460](https://github.com/MathNya/umya-spreadsheet/issues/460) The internal macros `xml_read_loop!`, `try_xml_read_loop!` and `set_string_from_xml!` are no longer exported.
 * [#453](https://github.com/MathNya/umya-spreadsheet/issues/453) `Blip::image()` and `image_mut()` (and the deprecated `get_image()` and `get_image_mut()` aliases) now return `Option` to represent blips without an `r:embed` relationship.
 * [#271](https://github.com/MathNya/umya-spreadsheet/issues/271) Gracefully handle errors and reduce panics.
   * `XlsxError` is now an opaque struct. Use `XlsxError::kind()` to get the `XlsxErrorKind`, and `std::error::Error::source()` to get the underlying error.
