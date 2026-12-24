@@ -80,9 +80,10 @@ impl ImageData {
         drawing_relationships: Option<&RawRelationships>,
     ) {
         if let Some(relid) = get_attribute(e, b"o:relid")
-            && let Some(rel) = drawing_relationships
+            && let Some(relationship) =
+                drawing_relationships.and_then(|rel| rel.find_relationship_by_rid(&relid))
+            && relationship.raw_file().has_file_data()
         {
-            let relationship = rel.relationship_by_rid(&relid);
             let mut obj = MediaObject::default();
             obj.set_image_name(relationship.raw_file().file_name());
             obj.set_image_data(relationship.raw_file().file_data());

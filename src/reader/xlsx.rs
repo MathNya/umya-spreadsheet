@@ -195,7 +195,7 @@ pub(crate) fn raw_to_deserialize_by_worksheet(
 
     let mut raw_data_of_worksheet = worksheet.take_raw_data_of_worksheet();
     let shared_string_table = &*shared_string_table.read().unwrap();
-    worksheet::read(
+    let header_footer_drawing = worksheet::read(
         worksheet,
         &raw_data_of_worksheet,
         shared_string_table,
@@ -239,12 +239,14 @@ pub(crate) fn raw_to_deserialize_by_worksheet(
             }
         }
         for relationship in v.relationship_list() {
-            // vmlDrawing
-            if relationship.get_type() == VML_DRAWING_NS {
+            // vmlDrawing, except the one that only the header and footer use
+            if relationship.get_type() == VML_DRAWING_NS
+                && header_footer_drawing.as_deref() != Some(relationship.id())
+            {
                 vml_drawing::read(
                     worksheet,
                     relationship.raw_file(),
-                    raw_data_of_worksheet.vml_drawing_relationships(),
+                    raw_data_of_worksheet.vml_drawing_relationships(relationship.raw_file()),
                 )?;
             }
         }

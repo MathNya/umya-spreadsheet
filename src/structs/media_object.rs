@@ -9,6 +9,15 @@ pub(crate) struct MediaPart {
     digest:          [u8; 32],
 }
 
+impl MediaPart {
+    pub(crate) fn new(name: &str, bytes: &[u8]) -> Self {
+        MediaPart {
+            name:   name.into(),
+            digest: Sha256::digest(bytes).into(),
+        }
+    }
+}
+
 pub(crate) enum DrawingRelationship<'a> {
     Chart,
     Image { part: MediaPart, bytes: &'a [u8] },
@@ -73,10 +82,7 @@ impl MediaObject {
     }
 
     pub(crate) fn media_part(&self) -> MediaPart {
-        MediaPart {
-            name:   self.name.clone(),
-            digest: Sha256::digest(&self.data).into(),
-        }
+        MediaPart::new(&self.name, &self.data)
     }
 
     #[allow(clippy::cast_possible_truncation)]

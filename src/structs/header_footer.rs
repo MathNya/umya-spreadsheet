@@ -11,6 +11,7 @@ use quick_xml::{
 };
 
 use crate::{
+    helper::const_str::VML_DRAWING_NS,
     reader::driver::{
         get_attribute,
         set_string_from_xml,
@@ -24,6 +25,11 @@ use crate::{
         FirstHeader,
         OddFooter,
         OddHeader,
+        raw::{
+            RawFile,
+            RawRelationships,
+            RawWorksheet,
+        },
     },
     writer::driver::{
         write_end_tag,
@@ -43,6 +49,9 @@ pub struct HeaderFooter {
     even_footer:        EvenFooter,
     first_header:       FirstHeader,
     first_footer:       FirstFooter,
+    // The pictures behind the `&G` codes, kept as they were read.
+    vml_drawing:        RawFile,
+    vml_drawing_rels:   RawRelationships,
 }
 
 impl HeaderFooter {
@@ -239,6 +248,32 @@ impl HeaderFooter {
     }
 
     #[inline]
+    pub(crate) fn vml_drawing(&self) -> &RawFile {
+        &self.vml_drawing
+    }
+
+    #[inline]
+    pub(crate) fn vml_drawing_rels(&self) -> &RawRelationships {
+        &self.vml_drawing_rels
+    }
+
+    /// Whether there are pictures and a header or footer that shows them.
+    pub(crate) fn has_vml_drawing(&self) -> bool {
+        self.vml_drawing.has_file_data()
+            && !self.vml_drawing_rels.relationship_list().is_empty()
+            && [
+                self.odd_header.value(),
+                self.odd_footer.value(),
+                self.even_header.value(),
+                self.even_footer.value(),
+                self.first_header.value(),
+                self.first_footer.value(),
+            ]
+            .iter()
+            .any(|text| text.contains("&G"))
+    }
+
+    #[inline]
     pub(crate) fn has_param(&self) -> bool {
         self.different_odd_even.has_value()
             || self.different_first.has_value()
@@ -304,6 +339,25 @@ impl HeaderFooter {
             },
             Event::Eof => panic!("Error: Could not find {} end element", "headerFooter")
         );
+    }
+
+    /// Reads the drawing that `legacyDrawingHF` refers to.
+    pub(crate) fn set_vml_drawing(&mut self, r_id: &str, raw_worksheet: &RawWorksheet) {
+        let relationship = raw_worksheet
+            .worksheet_relationships()
+            .and_then(|rels| rels.find_relationship_by_rid(r_id));
+        // A drawing without relationships has no pictures.
+        if let Some(relationship) = relationship
+            && relationship.get_type() == VML_DRAWING_NS
+            && let Some(rels) = raw_worksheet.vml_drawing_relationships(relationship.raw_file())
+        {
+            self.vml_drawing = relationship.raw_file().clone();
+            self.vml_drawing_rels = rels.clone();
+            // Pictures that are missing from the file cannot be written back.
+            self.vml_drawing_rels
+                .relationship_list_mut()
+                .retain(|rel| rel.target_mode() == "External" || rel.raw_file().has_file_data());
+        }
     }
 
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
