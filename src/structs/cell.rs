@@ -634,12 +634,16 @@ impl Cell {
                             &reader.read_text_into(e.name(), &mut buf).unwrap(),
                         )
                         .context("failed to unescape `v`")?;
+                        // Only a `str` value is text. The others are an index,
+                        // a number, a boolean or an error code, which may be
+                        // surrounded by whitespace, as in a pretty-printed part.
+                        let value = text.trim();
                         match type_value.as_str() {
                             "str" => {
                                 self.set_value_string_crate(text);
                             }
                             "s" => {
-                                if let Ok(index) = text.parse::<usize>()
+                                if let Ok(index) = value.parse::<usize>()
                                     && let Some(shared_string_item) =
                                         shared_string_table.shared_string_item().get(index)
                                 {
@@ -647,14 +651,14 @@ impl Cell {
                                 }
                             }
                             "b" => {
-                                let prm = text == "1";
+                                let prm = value == "1";
                                 self.set_value_bool_crate(prm);
                             }
                             "e" => {
-                                self.set_error(text);
+                                self.set_error(value);
                             }
                             "" | "n" => {
-                                self.set_value_crate(text);
+                                self.set_value_crate(value);
                             }
                             _ => {}
                         }
