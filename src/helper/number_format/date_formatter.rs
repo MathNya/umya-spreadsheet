@@ -45,10 +45,8 @@ const DATE_FORMAT_REPLACEMENTS: &[(&str, &str)] = &[
     ("d", "%-d"),
     // days leading zero (second)
     ("D", "%d"),
-    // seconds
-    ("ss", "%S"),
-    // fractional seconds
-    (".s", "%f"),
+    // `s` and `ss` were already written as `%-S` and `%S` by
+    // `replace_seconds`.
 ];
 
 const DATE_FORMAT_REPLACEMENTS_24: &[(&str, &str)] = &[("hh", "%H"), ("h", "%-H")];
@@ -101,6 +99,7 @@ pub(crate) fn format_as_date(value: f64, format: &str) -> Cow<'_, str> {
             // run, or `mm` in `[mm]` would be read as the month.
             block = replace_elapsed(&block, value);
             block = replace_month_names(&block);
+            block = replace_seconds(&block);
             for (before, after) in DATE_FORMAT_REPLACEMENTS {
                 block = block.replace(before, after);
             }
@@ -190,6 +189,34 @@ fn replace_month_names(block: &str) -> String {
         rest = &rest[start + run..];
     }
     result.push_str(rest);
+    result
+}
+
+/// Replace each run of `s` in `block` with the seconds: Excel shows `s` without
+/// a leading zero (`5`) and `ss` or a longer run with one (`05`). An `s` after
+/// `\`, `_` or `*` is literal text and is left as it is.
+#[cfg(feature = "jiff")]
+fn replace_seconds(block: &str) -> String {
+    let mut result = String::with_capacity(block.len());
+    let mut chars = block.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\\' | '_' | '*' => {
+                result.push(ch);
+                if let Some(next) = chars.next() {
+                    result.push(next);
+                }
+            }
+            's' => {
+                let mut run = 1;
+                while chars.next_if_eq(&'s').is_some() {
+                    run += 1;
+                }
+                result.push_str(if run == 1 { "%-S" } else { "%S" });
+            }
+            _ => result.push(ch),
+        }
+    }
     result
 }
 

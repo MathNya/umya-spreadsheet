@@ -828,6 +828,34 @@ fn test_to_formatted_string_upper_case_date_codes(
     assert_eq!(expected, to_formatted_string(value, format));
 }
 
+// Excel shows `s` as the seconds without a leading zero, and `ss` or a longer
+// run with one. Expected values are from Excel.
+#[cfg(test)]
+#[rstest::rstest]
+#[case("45000.6", "s", "0")]
+#[case("45000.12783564815", "s", "5")]
+#[case("45000.9999", "s", "51")]
+#[case("45000.12783564815", "S", "5")]
+#[case("45000.12783564815", "h:m:s", "3:4:5")]
+#[case("45000.12783564815", "h:mm:s", "3:04:5")]
+#[case("45000.12783564815", "mm:s", "04:5")]
+#[case("45000.12783564815", "s:m", "5:4")]
+#[case("45000.12783564815", "h:m:s AM/PM", "3:4:5 AM")]
+#[case("45000.12783564815", "[h]:m:s", "1080003:4:5")]
+#[case("45000.12783564815", "[mm]:s", "64800184:5")]
+#[case("45000.12783564815", "yyyy-mm-dd h:m:s", "2023-03-15 3:4:5")]
+#[case("45000.12783564815", r#"h "h" m "m" s "s""#, "3 h 4 m 5 s")]
+#[case("45000.12783564815", "sss", "05")]
+#[case("45000.60005787037", "h:mm:ss.s", "14:24:05.5")]
+#[case("45000.60005787037", r"h\s", "14s")]
+fn test_to_formatted_string_single_s_seconds(
+    #[case] value: &str,
+    #[case] format: &str,
+    #[case] expected: &str,
+) {
+    assert_eq!(expected, to_formatted_string(value, format));
+}
+
 #[test]
 fn test_to_formatted_string_zero_section_with_only_escaped_literals() {
     let format = r"#,##0_);[Red]\(#,##0\);\-\ \ ";
