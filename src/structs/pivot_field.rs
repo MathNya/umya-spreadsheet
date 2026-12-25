@@ -16,6 +16,7 @@ use crate::{
     reader::driver::{
         get_attribute,
         set_string_from_xml,
+        xml_read_loop,
     },
     structs::{
         BooleanValue,
@@ -26,7 +27,6 @@ use crate::{
         write_end_tag,
         write_start_tag,
     },
-    xml_read_loop,
 };
 
 #[derive(Clone, Default, Debug)]

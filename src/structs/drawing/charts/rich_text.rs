@@ -17,11 +17,11 @@ use super::super::{
 };
 use crate::{
     drawing::Run,
+    reader::driver::xml_read_loop,
     writer::driver::{
         write_end_tag,
         write_start_tag,
     },
-    xml_read_loop,
 };
 
 #[derive(Clone, Default, Debug)]

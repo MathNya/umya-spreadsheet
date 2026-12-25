@@ -9,8 +9,10 @@ use quick_xml::{
 
 use crate::{
     StringValue,
-    reader::driver::get_attribute,
-    set_string_from_xml,
+    reader::driver::{
+        get_attribute,
+        set_string_from_xml,
+    },
     structs::Address,
     writer::driver::write_start_tag,
 };

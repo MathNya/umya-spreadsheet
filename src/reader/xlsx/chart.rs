@@ -5,11 +5,11 @@ use quick_xml::{
 
 use crate::{
     XlsxError,
+    reader::driver::try_xml_read_loop,
     structs::{
         drawing::charts::ChartSpace,
         raw::RawFile,
     },
-    try_xml_read_loop,
 };
 
 pub(crate) fn read(raw_file: &RawFile, chart_space: &mut ChartSpace) -> Result<(), XlsxError> {

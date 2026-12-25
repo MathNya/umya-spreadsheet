@@ -6,11 +6,11 @@ use quick_xml::{
 use crate::{
     XlsxError,
     office2019::threaded_comment::ThreadedComment,
+    reader::driver::try_xml_read_loop,
     structs::{
         Worksheet,
         raw::RawFile,
     },
-    try_xml_read_loop,
 };
 
 pub(crate) fn read(worksheet: &mut Worksheet, drawing_file: &RawFile) -> Result<(), XlsxError> {

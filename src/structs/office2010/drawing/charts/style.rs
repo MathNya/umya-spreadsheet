@@ -18,9 +18,9 @@ use crate::{
     },
     reader::driver::{
         get_attribute,
+        set_string_from_xml,
         xml_read_loop,
     },
-    set_string_from_xml,
     writer::driver::{
         write_end_tag,
         write_start_tag,

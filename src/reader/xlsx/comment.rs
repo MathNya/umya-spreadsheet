@@ -6,12 +6,12 @@ use quick_xml::{
 use crate::{
     XlsxError,
     XlsxErrorContext as _,
+    reader::driver::try_xml_read_loop,
     structs::{
         Comment,
         Worksheet,
         raw::RawFile,
     },
-    try_xml_read_loop,
 };
 
 pub(crate) fn read(worksheet: &mut Worksheet, drawing_file: &RawFile) -> Result<(), XlsxError> {
