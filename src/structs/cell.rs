@@ -636,7 +636,8 @@ impl Cell {
                         .context("failed to unescape `v`")?;
                         // Only a `str` value is text. The others are an index,
                         // a number, a boolean or an error code, which may be
-                        // surrounded by whitespace, as in a pretty-printed part.
+                        // surrounded by whitespace, as in a pretty-printed
+                        // part.
                         let value = text.trim();
                         match type_value.as_str() {
                             "str" => {
