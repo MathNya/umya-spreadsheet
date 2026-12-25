@@ -78,8 +78,17 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         ("png", "image/png"),
         ("jpg", "image/jpeg"),
         ("jpeg", "image/jpeg"),
+        ("jfif", "image/jpeg"),
+        ("gif", "image/gif"),
+        ("bmp", "image/bmp"),
+        ("tif", "image/tiff"),
         ("tiff", "image/tiff"),
+        ("ico", "image/x-icon"),
+        ("svg", "image/svg+xml"),
         ("emf", "image/x-emf"),
+        ("emz", "image/x-emz"),
+        ("wmf", "image/x-wmf"),
+        ("wmz", "image/x-wmz"),
         ("xlsx", WORKBOOK),
     ];
 

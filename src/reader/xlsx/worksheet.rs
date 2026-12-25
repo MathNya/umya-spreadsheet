@@ -49,12 +49,14 @@ use crate::{
     },
 };
 
+/// Returns the relationship id of the drawing that only the header and footer
+/// use.
 pub(crate) fn read(
     worksheet: &mut Worksheet,
     raw_data_of_worksheet: &RawWorksheet,
     shared_string_table: &SharedStringTable,
     stylesheet: &Stylesheet,
-) -> Result<(), XlsxError> {
+) -> Result<Option<String>, XlsxError> {
     if let Some(source_file) = raw_data_of_worksheet.worksheet_file().source_file()
         && !raw_data_of_worksheet.worksheet_file().has_file_data()
     {
@@ -90,12 +92,14 @@ fn read_from_reader<R: io::BufRead>(
     raw_data_of_worksheet: &RawWorksheet,
     shared_string_table: &SharedStringTable,
     stylesheet: &Stylesheet,
-) -> Result<(), XlsxError> {
+) -> Result<Option<String>, XlsxError> {
     let mut reader = Reader::from_reader(
         super::worksheet_namespace::WorksheetNamespaceReader::new(data),
     );
     reader.config_mut().trim_text(true);
     let mut formula_shared_list: HashMap<u32, (String, Vec<FormulaToken>)> = HashMap::new();
+    let mut legacy_drawing = None;
+    let mut legacy_drawing_hf = None;
     try_xml_read_loop!(
         reader,
         Event::Start(ref e) => match e.name().into_inner() {
@@ -222,6 +226,12 @@ fn read_from_reader<R: io::BufRead>(
                     .column_breaks_mut()
                     .set_attributes(&mut reader, e);
             }
+            b"legacyDrawing" => {
+                legacy_drawing = get_relationship_id(e).or(legacy_drawing);
+            }
+            b"legacyDrawingHF" => {
+                legacy_drawing_hf = get_relationship_id(e).or(legacy_drawing_hf);
+            }
             _ => (),
         },
         Event::Empty(ref e) => match e.name().into_inner() {
@@ -308,6 +318,12 @@ fn read_from_reader<R: io::BufRead>(
                     .header_footer_mut()
                     .set_attributes(&mut reader, e, true)?;
             }
+            b"legacyDrawing" => {
+                legacy_drawing = get_relationship_id(e).or(legacy_drawing);
+            }
+            b"legacyDrawingHF" => {
+                legacy_drawing_hf = get_relationship_id(e).or(legacy_drawing_hf);
+            }
             b"sheetProtection" => {
                 let mut obj = SheetProtection::default();
                 obj.set_attributes(
@@ -321,7 +337,22 @@ fn read_from_reader<R: io::BufRead>(
         Event::Eof => break,
     );
 
-    Ok(())
+    if let Some(r_id) = &legacy_drawing_hf {
+        worksheet
+            .header_footer_mut()
+            .set_vml_drawing(r_id, raw_data_of_worksheet);
+    }
+
+    Ok(legacy_drawing_hf.filter(|r_id| legacy_drawing.as_ref() != Some(r_id)))
+}
+
+/// Returns `r:id`, or `None` if it is missing or broken.
+fn get_relationship_id(e: &quick_xml::events::BytesStart<'_>) -> Option<String> {
+    e.attributes()
+        .with_checks(false)
+        .flatten()
+        .find(|attr| attr.key.local_name().as_ref() == b"id")
+        .and_then(|attr| get_attribute_value(&attr).ok())
 }
 
 pub(crate) fn read_lite(

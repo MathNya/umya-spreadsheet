@@ -519,6 +519,17 @@ fn write_drawings(writer: &mut InternalWriter, worksheet: &Worksheet, mut r_id: 
         r_id += 1;
     }
 
+    if worksheet.header_footer().has_vml_drawing() {
+        let r_id_str = format!("rId{r_id}");
+        write_start_tag(
+            writer,
+            "legacyDrawingHF",
+            vec![("r:id", &r_id_str).into()],
+            true,
+        );
+        r_id += 1;
+    }
+
     r_id
 }
 

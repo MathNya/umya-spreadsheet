@@ -19,11 +19,13 @@ use super::{
 use crate::{
     helper::const_str::{
         IMAGE_NS,
+        PKG_MEDIA,
         PKG_VML_DRAWING_RELS,
         REL_NS,
     },
     structs::{
         DrawingRelationship,
+        MediaPart,
         Worksheet,
         WriterManager,
     },
@@ -76,6 +78,33 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         return writer_mng.add_writer(&file_path, writer);
     }
     Ok(())
+}
+
+/// Writes the relationships of the header and footer drawing. The drawing is
+/// written as it was read, so the ids must stay.
+pub(crate) fn write_header_footer<W: io::Seek + io::Write>(
+    worksheet: &Worksheet,
+    vml_drawing_hf_no: &str,
+    writer_mng: &mut WriterManager<W>,
+) -> Result<(), XlsxError> {
+    if !worksheet.header_footer().has_vml_drawing() {
+        return Ok(());
+    }
+
+    let mut relationships = worksheet.header_footer().vml_drawing_rels().clone();
+    for relationship in relationships.relationship_list_mut() {
+        if relationship.target_mode() == "External" {
+            continue;
+        }
+        let file = relationship.raw_file_mut();
+        let part = MediaPart::new(file.file_name(), file.file_data());
+        let name = writer_mng.add_media_part(&part, file.file_data())?;
+        file.set_file_target(format!("{PKG_MEDIA}/{name}"));
+        relationship.set_target(format!("../media/{name}"));
+    }
+
+    let file_path = format!("{PKG_VML_DRAWING_RELS}{vml_drawing_hf_no}.vml.rels");
+    relationships.write_to(writer_mng, Some(&file_path))
 }
 
 fn write_relationship(

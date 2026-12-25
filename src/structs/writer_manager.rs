@@ -385,8 +385,10 @@ impl<W: io::Seek + io::Write> WriterManager<W> {
 
     #[inline]
     pub(crate) fn has_extension(&self, extension: &str) -> bool {
-        let extension = format!(".{extension}");
-        self.files.iter().any(|file| file.ends_with(&extension))
+        self.files.iter().any(|file| {
+            file.rsplit_once('.')
+                .is_some_and(|(_, v)| v.eq_ignore_ascii_case(extension))
+        })
     }
 
     pub(crate) fn make_context_type_override(&mut self, wb: &Workbook) -> Vec<(String, String)> {

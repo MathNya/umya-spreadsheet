@@ -44,6 +44,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     worksheet_no: &str,
     drawing_no: &str,
     vml_drawing_no: &str,
+    vml_drawing_hf_no: &str,
     comment_no: &str,
     threaded_comment_no: &str,
     ole_object_no_list: &[String],
@@ -123,6 +124,18 @@ pub(crate) fn write<W: io::Seek + io::Write>(
             &r_id.to_string(),
             VML_DRAWING_NS,
             format!("../drawings/vmlDrawing{vml_drawing_no}.vml").as_str(),
+            "",
+        );
+        r_id += 1;
+    }
+
+    // Write vmlDrawing relationship of the header and footer
+    if worksheet.header_footer().has_vml_drawing() {
+        is_write = write_relationship(
+            &mut writer,
+            &r_id.to_string(),
+            VML_DRAWING_NS,
+            format!("../drawings/vmlDrawing{vml_drawing_hf_no}.vml").as_str(),
             "",
         );
         r_id += 1;

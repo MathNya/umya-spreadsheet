@@ -228,3 +228,18 @@ pub(crate) fn write<'a, W: io::Seek + io::Write>(
     let file_no = writer_mng.add_file_at_vml_drawing(writer)?;
     Ok((file_no.to_string(), rel_list))
 }
+
+/// Writes the pictures of the header and footer as they were read.
+pub(crate) fn write_header_footer<W: io::Seek + io::Write>(
+    worksheet: &Worksheet,
+    writer_mng: &mut WriterManager<W>,
+) -> Result<String, XlsxError> {
+    if !worksheet.header_footer().has_vml_drawing() {
+        return Ok(String::new());
+    }
+
+    let data = worksheet.header_footer().vml_drawing().file_data();
+    let writer = Writer::new(io::Cursor::new(data.to_vec()));
+    let file_no = writer_mng.add_file_at_vml_drawing(writer)?;
+    Ok(file_no.to_string())
+}

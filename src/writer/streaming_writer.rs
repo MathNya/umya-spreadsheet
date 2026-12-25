@@ -211,6 +211,15 @@ impl<W: io::Write + io::Seek> StreamingWriter<W> {
             &mut self.writer_manager,
         )?;
 
+        // Add vml drawing of the header and footer
+        let vml_drawing_hf_no =
+            vml_drawing::write_header_footer(&worksheet, &mut self.writer_manager)?;
+        vml_drawing_rels::write_header_footer(
+            &worksheet,
+            &vml_drawing_hf_no,
+            &mut self.writer_manager,
+        )?;
+
         // Add comments
         let comment_no = comment::write(&worksheet, &mut self.writer_manager)?;
 
@@ -242,6 +251,7 @@ impl<W: io::Write + io::Seek> StreamingWriter<W> {
             &worksheet_no.to_string(),
             &drawing_no,
             &vml_drawing_no,
+            &vml_drawing_hf_no,
             &comment_no,
             &threaded_comment_no,
             &ole_object_no_list,

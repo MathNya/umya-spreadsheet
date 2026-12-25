@@ -10,8 +10,8 @@ use crate::{
         PKG_PIVOT_TABLE_RELS,
         PKG_SHEET,
         PKG_SHEET_RELS,
-        PKG_VML_DRAWING_RELS,
     },
+    reader::driver::join_paths,
     structs::{
         WriterManager,
         XlsxError,
@@ -102,17 +102,24 @@ impl RawWorksheet {
         self.drawing_relationships()
     }
 
-    pub(crate) fn vml_drawing_relationships(&self) -> Option<&RawRelationships> {
-        self.relationships_list().iter().find(|&relationships| {
-            relationships
-                .file_target()
-                .starts_with(PKG_VML_DRAWING_RELS)
-        })
+    /// A worksheet can have one VML drawing for comments and OLE objects and
+    /// another one for the header and footer.
+    pub(crate) fn vml_drawing_relationships(
+        &self,
+        vml_drawing: &RawFile,
+    ) -> Option<&RawRelationships> {
+        let target = join_paths(&vml_drawing.path(), &vml_drawing.make_rel_name());
+        self.relationships_list()
+            .iter()
+            .find(|&relationships| relationships.file_target() == target)
     }
 
     #[deprecated(since = "3.0.0", note = "Use vml_drawing_relationships()")]
-    pub(crate) fn get_vml_drawing_relationships(&self) -> Option<&RawRelationships> {
-        self.vml_drawing_relationships()
+    pub(crate) fn get_vml_drawing_relationships(
+        &self,
+        vml_drawing: &RawFile,
+    ) -> Option<&RawRelationships> {
+        self.vml_drawing_relationships(vml_drawing)
     }
 
     pub(crate) fn pivot_table_relationships(&self) -> Option<&RawRelationships> {
