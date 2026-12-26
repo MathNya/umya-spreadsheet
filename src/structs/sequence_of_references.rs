@@ -93,6 +93,10 @@ impl AdjustmentCoordinate for SequenceOfReferences {
         root_row_num: u32,
         offset_row_num: u32,
     ) {
+        // Keep independent areas of the same validation/formatting rule.
+        self.range_collection.retain(|range| {
+            !range.is_remove_coordinate(root_col_num, offset_col_num, root_row_num, offset_row_num)
+        });
         for range in &mut self.range_collection {
             range.adjustment_remove_coordinate(
                 root_col_num,
@@ -110,16 +114,14 @@ impl AdjustmentCoordinate for SequenceOfReferences {
         root_row_num: u32,
         offset_row_num: u32,
     ) -> bool {
-        for range in &self.range_collection {
-            if range.is_remove_coordinate(
-                root_col_num,
-                offset_col_num,
-                root_row_num,
-                offset_row_num,
-            ) {
-                return true;
-            }
-        }
-        false
+        !self.range_collection.is_empty()
+            && self.range_collection.iter().all(|range| {
+                range.is_remove_coordinate(
+                    root_col_num,
+                    offset_col_num,
+                    root_row_num,
+                    offset_row_num,
+                )
+            })
     }
 }
