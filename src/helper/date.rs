@@ -310,7 +310,7 @@ pub fn jiff_date_time_to_excel(value: jiff::civil::DateTime) -> f64 {
     // 1900 as a leap year but it wasn't and thus the epoch is moved back a
     // day if the date is after the "leap day" to add an extra day to match
     // Excel
-    let epoch = if (value.year() < 1990 && value.month() < 3) || value.year() == 1899 {
+    let epoch = if value.date() < jiff::civil::date(1900, 3, 1) {
         jiff::civil::datetime(1899, 12, 31, 0, 0, 0, 0)
     } else {
         // Less one day to account for "leap day"
@@ -619,6 +619,8 @@ mod tests {
     #[case(1900, 4, 9, 0, 0, 0, 100.0)]
     #[case(1900, 7, 18, 0, 0, 0, 200.0)]
     #[case(2021, 1, 1, 12, 0, 0, 44197.5)]
+    #[case(1950, 1, 31, 0, 0, 0, 18294.0)]
+    #[case(1989, 2, 28, 0, 0, 0, 32567.0)]
     #[case(2016, 12, 31, 12, 0, 0, 42735.5)]
     #[cfg(feature = "jiff")]
     fn test_convert_date_windows_1900(
