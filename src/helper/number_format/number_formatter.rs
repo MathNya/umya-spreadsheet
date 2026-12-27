@@ -3,26 +3,30 @@ use std::borrow::Cow;
 use super::fraction_formatter::format_as_fraction;
 use crate::helper::utils::compile_regex;
 
+/// Stands for a `?` in quoted or escaped text while a number is formatted, so
+/// that only the `?` digit placeholders are left in the format.
+const LITERAL_QUESTION_MARK: char = '\u{E000}';
+
 pub(crate) fn format_as_number(value: f64, format: &str) -> Cow<'_, str> {
     if let Some(scientific) = format_as_scientific(value, format) {
         return Cow::Owned(scientific);
     }
 
-    let thousands_sep_regex = compile_regex!(r"(#,#|0,0)");
-    let scale_regex = compile_regex!(r"(#|0)(,+)");
-    let trailing_comma_regex = compile_regex!("(#|0),+");
+    let thousands_sep_regex = compile_regex!(r"(?<=[#0?]),(?=[#0?])");
+    let scale_regex = compile_regex!(r"([#0?])(,+)");
+    let trailing_comma_regex = compile_regex!("([#0?]),+");
     let fraction_regex = compile_regex!(r"#?.*\?{1,2}\/\?{1,2}");
     let square_bracket_regex = compile_regex!(r"\[[^\]]+\]");
     let number_regex = compile_regex!(r"(0+)(\.?)(0*)");
 
     let mut value = value.to_string();
 
+    let (format, has_slash) = prepare_placeholders(format);
     let mut format = format.replace(['"', '*'], "");
 
     let use_thousands = thousands_sep_regex.is_match(&format).unwrap_or(false);
     if use_thousands {
-        format = format.replace("0,0", "00");
-        format = format.replace("#,#", "##");
+        format = thousands_sep_regex.replace_all(&format, "").into_owned();
     }
 
     let mut scale: f64 = 1f64;
@@ -42,11 +46,16 @@ pub(crate) fn format_as_number(value: f64, format: &str) -> Cow<'_, str> {
             value = format_as_fraction(value.parse::<f64>().unwrap_or(0.0), &format);
         }
     } else {
-        // The placeholders as written (`#` kept), for literal text between
-        // them.
+        // The placeholders as written (`#` and `?` kept), for literal text
+        // between them and the spaces of `?`.
         let placeholders = square_bracket_regex
             .replace_all(&format.replace('\\', ""), "")
             .into_owned();
+        // A `?` shows the same digits as a `#`. Leave fraction formats with a
+        // fixed denominator (`# ?/8`) as they are.
+        if !has_slash {
+            format = format.replace('?', "#");
+        }
         value = (value.parse::<f64>().unwrap_or(0.0) / scale).to_string();
         let unbracketed = square_bracket_regex.replace_all(&format, "");
         let min_integer_digits = min_integer_digits(&unbracketed);
@@ -95,12 +104,13 @@ pub(crate) fn format_as_number(value: f64, format: &str) -> Cow<'_, str> {
                 // digits (`$#,##0.00` shows -1 as -$1.00), and drops it when
                 // the shown number is zero (-0.001 in `0.00` is 0.00).
                 let (sign, digits) = split_shown_sign(&value);
+                let digits = pad_fraction(&placeholders, digits);
                 let digits = if use_thousands {
                     None
                 } else {
-                    place_integer_literals(placeholders.trim(), digits)
+                    place_integer_literals(placeholders.trim(), &digits)
                 }
-                .unwrap_or_else(|| digits.to_string());
+                .unwrap_or_else(|| pad_integer(&placeholders, &digits, use_thousands));
                 value = format!("{sign}{prefix}{digits}{suffix}");
                 attached_affixes = true;
             }
@@ -125,7 +135,85 @@ pub(crate) fn format_as_number(value: f64, format: &str) -> Cow<'_, str> {
         }
     }
 
-    Cow::Owned(value)
+    Cow::Owned(value.replace(LITERAL_QUESTION_MARK, "?"))
+}
+
+/// Replace each `?` in the quoted and escaped text of `format` with
+/// [`LITERAL_QUESTION_MARK`], put a `#` in front of a decimal point that has no
+/// placeholder before it (`.??` shows 1.5 as `1.5`, like `#.??`), and tell
+/// whether there is a `/` outside that text.
+fn prepare_placeholders(format: &str) -> (String, bool) {
+    let mut result = String::with_capacity(format.len());
+    let mut has_slash = false;
+    let mut has_integer = false;
+    let mut in_quotes = false;
+    let mut escaped = false;
+    for ch in format.chars() {
+        let literal = in_quotes || escaped;
+        escaped = !literal && ch == '\\';
+        if ch == '"' && (in_quotes || !literal) {
+            in_quotes = !in_quotes;
+        }
+        has_slash |= !literal && ch == '/';
+        match ch {
+            '.' if !literal && !has_integer => {
+                result.push('#');
+                has_integer = true;
+            }
+            '0' | '#' | '?' if !literal => has_integer = true,
+            // The digits of a condition such as `[<10]` are no placeholders.
+            ']' if !literal => has_integer = false,
+            _ => {}
+        }
+        result.push(if literal && ch == '?' {
+            LITERAL_QUESTION_MARK
+        } else {
+            ch
+        });
+    }
+    (result, has_slash)
+}
+
+/// Add a space to the fraction of `digits` for each `?` of `pattern` that has
+/// no digit: `0.0?` shows 1.5 as `1.5` and a space.
+fn pad_fraction(pattern: &str, digits: &str) -> String {
+    let mut result = digits.to_string();
+    if let (Some((_, codes)), Some((_, fraction))) =
+        (pattern.split_once('.'), digits.split_once('.'))
+    {
+        let missing = codes
+            .chars()
+            .take_while(|c| matches!(c, '0' | '#' | '?'))
+            .skip(fraction.len());
+        result.extend(missing.filter(|&c| c == '?').map(|_| ' '));
+    }
+    result
+}
+
+/// Add a space in front of `digits` for each `?` in the integer part of
+/// `pattern` that has no digit, and for the thousands separators between them:
+/// `??0` shows 5 as two spaces and `5`.
+fn pad_integer(pattern: &str, digits: &str, use_thousands: bool) -> String {
+    let is_placeholder = |c: &char| matches!(c, '0' | '#' | '?');
+    let codes: Vec<char> = pattern
+        .chars()
+        .skip_while(|c| !is_placeholder(c) && *c != '.')
+        .take_while(is_placeholder)
+        .collect();
+    let shown = digits
+        .chars()
+        .take_while(|&c| c != '.')
+        .filter(char::is_ascii_digit)
+        .count();
+    let width: usize = codes
+        .iter()
+        .rev()
+        .enumerate()
+        .skip(shown)
+        .filter(|&(_, &c)| c == '?')
+        .map(|(i, _)| 1 + usize::from(use_thousands && i > 0 && i % 3 == 0))
+        .sum();
+    format!("{}{digits}", " ".repeat(width))
 }
 
 /// `format` with the text between its integer `0` placeholders removed, so
