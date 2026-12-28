@@ -401,8 +401,8 @@ fn split_format(sections: Vec<&str>, value: f64) -> (String, String, String) {
             if split_format_compare(value, condops[0], condval_one, ">", 0f64) {
                 (0, condition_hides_sign(condops[0], condval_one))
             } else if split_format_compare(value, condops[1], condval_two, "<", 0f64) {
-                let hide_sign = condops[1].is_empty()
-                    || condition_hides_sign(condops[1], condval_two);
+                let hide_sign =
+                    condops[1].is_empty() || condition_hides_sign(condops[1], condval_two);
                 (1, hide_sign)
             } else {
                 (2, false)
