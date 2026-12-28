@@ -64,6 +64,10 @@ pub(crate) fn format_as_date(value: f64, format: &str) -> Cow<'_, str> {
     let re = compile_regex!(r"^(\[[0-9A-Za-z]*\])*(\[\$[A-Z]*-[0-9A-F]*\])");
     let format = re.replace_all(&format, r"");
 
+    // `ss.00` shows the fraction of the second, so the time is rounded to the
+    // last digit shown and split before the other codes are read.
+    let (value, milliseconds) = split_second_fraction(value, fraction_digits(&format));
+
     let date_obj = excel_to_date_time_jiff(value);
     let month_letter: String = date_obj
         .strftime("%B")
@@ -97,9 +101,9 @@ pub(crate) fn format_as_date(value: f64, format: &str) -> Cow<'_, str> {
             // `[h]`, `[mm]` and `[ss]` show the elapsed hours, minutes or
             // seconds of the value. Put the number in before the codes below
             // run, or `mm` in `[mm]` would be read as the month.
-            block = replace_elapsed(&block, value);
+            block = replace_elapsed(&block, value, milliseconds);
             block = replace_month_names(&block);
-            block = replace_seconds(&block);
+            block = replace_seconds(&block, milliseconds);
             for (before, after) in DATE_FORMAT_REPLACEMENTS {
                 block = block.replace(before, after);
             }
@@ -135,8 +139,9 @@ pub(crate) fn format_as_date(value: f64, format: &str) -> Cow<'_, str> {
 /// Replace each elapsed-time code of `block` (`[h]`, `[hh]`, `[m]`, `[mm]`,
 /// `[s]`, `[ss]`, lower case) with the whole hours, minutes or seconds in
 /// `value` days, padded with zeros to the number of letters like Excel does.
+/// `[ss].00` also shows the fraction of the second.
 #[cfg(feature = "jiff")]
-fn replace_elapsed(block: &str, value: f64) -> String {
+fn replace_elapsed(block: &str, value: f64, milliseconds: i64) -> String {
     use std::fmt::Write;
 
     let mut result = String::with_capacity(block.len());
@@ -158,6 +163,11 @@ fn replace_elapsed(block: &str, value: f64) -> String {
             // Writing to a `String` cannot fail.
             let _ = write!(result, "{:0width$}", elapsed_seconds(value) / unit);
             rest = &after[code.len() + 1..];
+            if unit == 1 {
+                let zeros = leading_fraction(rest);
+                push_fraction(&mut result, milliseconds, zeros);
+                rest = &rest[zeros + usize::from(zeros > 0)..];
+            }
         } else {
             result.push('[');
             rest = after;
@@ -194,9 +204,10 @@ fn replace_month_names(block: &str) -> String {
 
 /// Replace each run of `s` in `block` with the seconds: Excel shows `s` without
 /// a leading zero (`5`) and `ss` or a longer run with one (`05`). An `s` after
-/// `\`, `_` or `*` is literal text and is left as it is.
+/// `\`, `_` or `*` is literal text and is left as it is. A point and zeros
+/// right after the code (`ss.00`) show the fraction of the second.
 #[cfg(feature = "jiff")]
-fn replace_seconds(block: &str) -> String {
+fn replace_seconds(block: &str, milliseconds: i64) -> String {
     let mut result = String::with_capacity(block.len());
     let mut chars = block.chars().peekable();
     while let Some(ch) = chars.next() {
@@ -213,11 +224,72 @@ fn replace_seconds(block: &str) -> String {
                     run += 1;
                 }
                 result.push_str(if run == 1 { "%-S" } else { "%S" });
+                let zeros = leading_fraction(&chars.clone().collect::<String>());
+                push_fraction(&mut result, milliseconds, zeros);
+                if zeros > 0 {
+                    chars.nth(zeros);
+                }
             }
             _ => result.push(ch),
         }
     }
     result
+}
+
+/// The number of zeros after the point if `rest` starts with a fraction such as
+/// `.00`, or 0.
+#[cfg(feature = "jiff")]
+fn leading_fraction(rest: &str) -> usize {
+    rest.strip_prefix('.')
+        .map_or(0, |zeros| zeros.bytes().take_while(|&b| b == b'0').count())
+}
+
+/// The largest number of fraction digits that a second code of `format` shows.
+#[cfg(feature = "jiff")]
+fn fraction_digits(format: &str) -> usize {
+    let mut digits = 0;
+    let mut in_quotes = false;
+    let mut chars = format.char_indices();
+    while let Some((i, ch)) = chars.next() {
+        match ch {
+            '"' => in_quotes = !in_quotes,
+            '\\' | '_' | '*' if !in_quotes => {
+                chars.next();
+            }
+            's' | 'S' if !in_quotes => {
+                let rest = &format[i + 1..];
+                let rest = rest.strip_prefix(']').unwrap_or(rest);
+                digits = digits.max(leading_fraction(rest));
+            }
+            _ => {}
+        }
+    }
+    digits
+}
+
+/// Split `value` into the days up to the whole second, and the milliseconds
+/// after it. The time is rounded to `digits` digits, three at most as in Excel.
+/// Without digits the value is returned as it is.
+#[cfg(feature = "jiff")]
+fn split_second_fraction(value: f64, digits: usize) -> (f64, i64) {
+    if digits == 0 {
+        return (value, 0);
+    }
+    let step = [100, 10, 1][digits.min(3) - 1];
+    let steps: i64 = cast((value * 86_400_000.0 / f64::from(step)).round()).unwrap_or_default();
+    let milliseconds = steps * i64::from(step);
+    let seconds: f64 = cast(milliseconds.div_euclid(1000)).unwrap_or_default();
+    (seconds / 86_400.0, milliseconds.rem_euclid(1000))
+}
+
+/// Write a point and the first `digits` digits of `milliseconds`.
+#[cfg(feature = "jiff")]
+fn push_fraction(result: &mut String, milliseconds: i64, digits: usize) {
+    if digits > 0 {
+        let fraction = format!("{milliseconds:03}");
+        result.push('.');
+        result.push_str(&format!("{fraction:0<digits$}")[..digits]);
+    }
 }
 
 /// Whole seconds in `value` days. The time is rounded to the second first,
