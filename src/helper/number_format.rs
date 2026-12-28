@@ -382,35 +382,58 @@ fn split_format(sections: Vec<&str>, value: f64) -> (String, String, String) {
         converted_sections.insert(idx, converted_section);
     });
 
-    let mut color = colors[0];
-    let mut format = &converted_sections[0];
-    let mut absval = value;
-    match cnt {
-        2 => {
-            absval = absval.abs();
-            let condval_one = condvals[0].parse::<f64>().unwrap_or(0.0);
-            if !split_format_compare(value, condops[0], condval_one, ">=", 0f64) {
-                color = colors[1];
-                format = &converted_sections[1];
+    let condval_one = condvals[0].parse::<f64>().unwrap_or(0.0);
+    let condval_two = condvals[1].parse::<f64>().unwrap_or(0.0);
+    let general = NumberingFormat::FORMAT_GENERAL.to_string();
+
+    // The section for the value, and whether it shows a negative value without
+    // the minus sign
+    let (idx, hide_sign) = match cnt {
+        1 if condops[0].is_empty() => (0, false),
+        1 | 2 => {
+            if split_format_compare(value, condops[0], condval_one, ">=", 0f64) {
+                (0, condition_hides_sign(condops[0], condval_one))
+            } else {
+                (1, else_hides_sign(condops[0], condval_one))
             }
         }
         3 | 4 => {
-            absval = absval.abs();
-            let condval_one = condvals[0].parse::<f64>().unwrap_or(0.0);
-            let condval_two = condvals[1].parse::<f64>().unwrap_or(0.0);
-            if !split_format_compare(value, condops[0], condval_one, ">", 0f64) {
-                if split_format_compare(value, condops[1], condval_two, "<", 0f64) {
-                    color = colors[1];
-                    format = &converted_sections[1];
-                } else {
-                    color = colors[2];
-                    format = &converted_sections[2];
-                }
+            if split_format_compare(value, condops[0], condval_one, ">", 0f64) {
+                (0, condition_hides_sign(condops[0], condval_one))
+            } else if split_format_compare(value, condops[1], condval_two, "<", 0f64) {
+                let hide_sign = condops[1].is_empty()
+                    || condition_hides_sign(condops[1], condval_two);
+                (1, hide_sign)
+            } else {
+                (2, false)
             }
         }
-        _ => {}
+        _ => (0, false),
+    };
+    // Excel adds a `General` section to a single section with a condition
+    let format = converted_sections.get(idx).unwrap_or(&general);
+    let value = if hide_sign { value.abs() } else { value };
+    (colors[idx].to_string(), format.clone(), value.to_string())
+}
+
+/// Whether a section shows a negative value that meets its condition without
+/// the minus sign. Excel does so if only negative values can meet it.
+fn condition_hides_sign(cond: &str, val: f64) -> bool {
+    match cond {
+        "<" => val <= 0.0,
+        "<=" | "=" => val < 0.0,
+        _ => false,
     }
-    (color.to_string(), format.into(), absval.to_string())
+}
+
+/// The same as [`condition_hides_sign`] for the second of two sections, used
+/// for the values that don't meet the condition of the first one.
+fn else_hides_sign(cond: &str, val: f64) -> bool {
+    match cond {
+        "=" => false,
+        "<>" => val < 0.0,
+        _ => val <= 0.0,
+    }
 }
 
 #[allow(clippy::float_cmp)]
@@ -1100,4 +1123,45 @@ fn test_to_formatted_string_text_section(
     #[case] expected: &str,
 ) {
     assert_eq!(expected, to_formatted_string(value, format));
+}
+
+#[test]
+fn test_to_formatted_string_negative_with_condition() {
+    // expected values from Excel
+    let cases = [
+        // the condition can be met by zero or a positive value
+        ("-5", "[<100]0.0;0", "-5.0"),
+        ("-5", "[<=0]0.0;0", "-5.0"),
+        ("-5", "[<>0]0.0;0", "-5.0"),
+        ("-5", "[>-10]0.0;0", "-5.0"),
+        // only negative values can meet the condition
+        ("-5", "[<0]0.0;0", "5.0"),
+        ("-5", "[<=-5]0.0;0", "5.0"),
+        ("-5", "[=-5]0.0;0", "5.0"),
+        ("-5", "[>100]0;[<0]0.0;0.00", "5.0"),
+        ("-5", "[>100]0;[<50]0.0;0.00", "-5.0"),
+        // the second of two sections
+        ("-5", "[>=0]0.0;0", "5"),
+        ("-5", "[>-1]0.0;0", "5"),
+        ("-5", "[<>-5]0.0;0", "5"),
+        ("-5", "[>100]0.0;0", "-5"),
+        ("-5", "[=0]\"zero\";0", "-5"),
+        // the third section
+        (
+            "-2500000",
+            "[>=1000000]0.0,,\"M\";[>=1000]0.0,\"K\";#,##0",
+            "-2,500,000",
+        ),
+        // no condition
+        ("-5", "0.0;0", "5"),
+        ("-5", "0.0;(0);0.00", "(5)"),
+        // a single section is followed by `General`
+        ("150", "[>100]0.0", "150.0"),
+        ("5.25", "[>100]0.0", "5.25"),
+        ("-5.25", "[>100]0.0", "-5.25"),
+        ("-5.25", "[>0]0.0", "5.25"),
+    ];
+    for (value, format, expected) in cases {
+        assert_eq!(to_formatted_string(value, format), expected, "{format}");
+    }
 }
