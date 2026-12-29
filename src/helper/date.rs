@@ -200,7 +200,7 @@ pub fn excel_to_date_time_parts(excel_timestamp: f64) -> (jiff::civil::Date, i64
 /// ```rust
 /// # use umya_spreadsheet::helper::date::excel_to_date_time_jiff;
 /// let timestamp = 44197.5; // Represents 2021-01-01 12:00:00
-/// let date_time = excel_to_date_time_jiff(timestamp);
+/// let date_time = excel_to_date_time_jiff(timestamp).expect("timestamp out of supported range");
 /// assert_eq!(date_time.year(), 2021);
 /// assert_eq!(date_time.month(), 1);
 /// assert_eq!(date_time.day(), 1);
@@ -251,7 +251,8 @@ pub fn excel_to_date_time_jiff(excel_timestamp: f64) -> crate::Result<jiff::civi
 /// # use umya_spreadsheet::helper::date::excel_to_date_time_jiff_millisecond;
 /// # use umya_spreadsheet::helper::date::excel_to_date_time_jiff;
 /// let timestamp = 44180.584027777775;
-/// let rounded_to_seconds = excel_to_date_time_jiff(timestamp);
+/// let rounded_to_seconds =
+///     excel_to_date_time_jiff(timestamp).expect("timestamp out of supported range");
 /// let to_milliseconds = excel_to_date_time_jiff_millisecond(timestamp);
 ///
 /// assert_eq!(

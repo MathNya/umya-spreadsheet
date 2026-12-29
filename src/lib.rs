@@ -104,7 +104,11 @@
 //! let a1_value = book.sheet(1).unwrap().value((1, 1));
 //!
 //! // Read formatted value by string cell address
-//! let a1_value = book.sheet(1).unwrap().formatted_value("A1");
+//! let a1_value = book
+//!     .sheet(1)
+//!     .unwrap()
+//!     .formatted_value("A1")
+//!     .expect("unable to format value");
 //!
 //! assert_eq!("TEST1", a1_value);
 //! ```
