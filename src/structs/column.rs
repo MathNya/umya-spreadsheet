@@ -186,9 +186,9 @@ impl Column {
         self
     }
 
-    pub(crate) fn calculation_auto_width(&mut self, cells: &Cells) -> &mut Self {
+    pub(crate) fn calculation_auto_width(&mut self, cells: &Cells) -> crate::Result<&mut Self> {
         if !self.auto_width() {
-            return self;
+            return Ok(self);
         }
 
         let mut column_width_max = 0f64;
@@ -200,7 +200,7 @@ impl Column {
         };
 
         for cell in cells.iter_cells_by_column(self.col_num()) {
-            let column_width = cell.width_point(column_font_size);
+            let column_width = cell.width_point(column_font_size)?;
 
             if column_width > column_width_max {
                 column_width_max = column_width;
@@ -213,7 +213,7 @@ impl Column {
         }
 
         self.set_width(column_width_max);
-        self
+        Ok(self)
     }
 
     #[inline]

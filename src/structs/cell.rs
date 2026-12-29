@@ -486,9 +486,9 @@ impl Cell {
         self.formula_shared_index()
     }
 
-    pub(crate) fn width_point(&self, column_font_size: f64) -> f64 {
+    pub(crate) fn width_point(&self, column_font_size: f64) -> crate::Result<f64> {
         // get cell value len.
-        let char_cnt = self.width_point_cell();
+        let char_cnt = self.width_point_cell()?;
 
         // get font size.
         let font_size = match self.style().font() {
@@ -499,18 +499,19 @@ impl Cell {
         let mut column_width = 1.4 * char_cnt;
         column_width = column_width * font_size / 11f64;
 
-        column_width
+        Ok(column_width)
     }
 
     #[deprecated(since = "3.0.0", note = "Use width_point()")]
     pub(crate) fn get_width_point(&self, column_font_size: f64) -> f64 {
         self.width_point(column_font_size)
+            .expect("failed to get width point")
     }
 
-    pub(crate) fn width_point_cell(&self) -> f64 {
-        let value = self.formatted_value();
+    pub(crate) fn width_point_cell(&self) -> crate::Result<f64> {
+        let value = self.formatted_value()?;
 
-        value.split('\n').fold(0f64, |mut acc, value| {
+        Ok(value.split('\n').fold(0f64, |mut acc, value| {
             let mut point = 0f64;
             for chr in value.chars() {
                 let chr_len = if chr.len_utf8() > 1 { 1.5 } else { 1.0 };
@@ -521,23 +522,24 @@ impl Cell {
                 acc = point;
             }
             acc
-        })
+        }))
     }
 
     #[deprecated(since = "3.0.0", note = "Use width_point_cell()")]
     pub(crate) fn get_width_point_cell(&self) -> f64 {
         self.width_point_cell()
+            .expect("failed to calculate width point cell")
     }
 
-    #[must_use]
-    pub fn formatted_value(&self) -> String {
+    #[must_use = "this function does not mutate in-place; use the value inside the result"]
+    pub fn formatted_value(&self) -> crate::Result<String> {
         let value = self.value();
 
         if matches!(
             self.raw_value(),
             CellRawValue::String(_) | CellRawValue::RichText(_)
         ) {
-            return value.into_owned();
+            return Ok(value.into_owned());
         }
 
         // convert value
@@ -551,7 +553,7 @@ impl Cell {
     #[must_use]
     #[deprecated(since = "3.0.0", note = "Use formatted_value()")]
     pub fn get_formatted_value(&self) -> String {
-        self.formatted_value()
+        self.formatted_value().expect("failed to format value")
     }
 
     // When opened in software such as Excel, it is visually blank.
@@ -884,7 +886,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(cell.value(), "0050");
-        assert_eq!(cell.formatted_value(), "0050");
+        assert_eq!(cell.formatted_value().unwrap(), "0050");
         assert_eq!(cell.data_type(), "s");
         assert!(cell.value_number().is_none());
     }

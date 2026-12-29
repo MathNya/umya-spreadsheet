@@ -98,15 +98,15 @@ impl Columns {
         &mut self,
         cells: &Cells,
         merge_cells: &MergeCells,
-    ) -> &mut Self {
+    ) -> crate::Result<&mut Self> {
         for column in self.column_collection_mut() {
             let has_horizontal = merge_cells.has_horizontal(column.col_num());
             if has_horizontal {
                 continue;
             }
-            column.calculation_auto_width(cells);
+            column.calculation_auto_width(cells)?;
         }
-        self
+        Ok(self)
     }
 
     pub(crate) fn set_attributes<R: std::io::BufRead>(

@@ -82,27 +82,30 @@ pub fn get_percent_dollar_regex() -> &'static Regex {
     compile_regex!(r#"(?<!\\)%(?=(?:[^"]|"[^"]*")*$)"#)
 }
 
-pub fn to_formatted_string<S: AsRef<str>, P: AsRef<str>>(value: S, format: P) -> String {
+pub fn to_formatted_string<S: AsRef<str>, P: AsRef<str>>(
+    value: S,
+    format: P,
+) -> crate::Result<String> {
     let mut value: Cow<str> = Cow::Borrowed(value.as_ref());
     let format = Cow::Borrowed(format.as_ref());
 
     // is empty
     if value.is_empty() {
-        return value.to_string();
+        return Ok(value.to_string());
     }
     // is numeric
     match &value.parse::<f64>() {
         // convert value
         Ok(val) if format == NumberingFormat::FORMAT_GENERAL => {
-            return val.to_string();
+            return Ok(val.to_string());
         }
-        Ok(_) if format == NumberingFormat::FORMAT_TEXT => return value.to_string(),
-        Err(_) => return format_as_text(&value, &format).unwrap_or_else(|| value.to_string()),
+        Ok(_) if format == NumberingFormat::FORMAT_TEXT => return Ok(value.to_string()),
+        Err(_) => return Ok(format_as_text(&value, &format).unwrap_or_else(|| value.to_string())),
         _ => {}
     }
 
     let Ok(parsed_val) = value.parse::<f64>() else {
-        return value.to_string();
+        return Ok(value.to_string());
     };
 
     // Inspect the selected raw section before escaped characters are rewritten.
@@ -111,7 +114,7 @@ pub fn to_formatted_string<S: AsRef<str>, P: AsRef<str>>(value: S, format: P) ->
     let (_, raw_split_format, raw_split_value) = split_format(raw_sections, parsed_val);
     let general = raw_split_value.parse::<f64>().map(|v| v.to_string()).ok();
     if let Some(literal) = literal_only_section(&raw_split_format, general.as_deref()) {
-        return literal;
+        return Ok(literal);
     }
 
     // Convert any other escaped characters to quoted strings, e.g. (\T to "T")
@@ -156,7 +159,7 @@ pub fn to_formatted_string<S: AsRef<str>, P: AsRef<str>>(value: S, format: P) ->
         .unwrap_or(false)
     {
         // datetime format
-        value = date_formatter::format_as_date(reparsed, &format);
+        value = date_formatter::format_as_date(reparsed, &format)?;
     } else if let Some(conv_format) = (format.starts_with('"') && format.ends_with('"'))
         .then(|| format.trim_matches('"').parse::<f64>().ok())
         .flatten()
@@ -171,7 +174,7 @@ pub fn to_formatted_string<S: AsRef<str>, P: AsRef<str>>(value: S, format: P) ->
     } else {
         value = number_formatter::format_as_number(reparsed, &format);
     }
-    value.trim().to_string()
+    Ok(value.trim().to_string())
 }
 
 /// Format text with the text section of `format`, if it has one: the fourth
@@ -455,760 +458,633 @@ fn split_format_compare(value: f64, cond: &str, val: f64, dfcond: &str, dfval: f
     value >= check_val
 }
 
-#[test]
-fn test_to_formatted_string_date() {
-    let value = String::from("45435"); // 2024/5/23
-    assert_eq!(
-        r"2024-05-23",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_YYYYMMDD2)
-    );
-    assert_eq!(
-        r"2024-05-23",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_YYYYMMDD)
-    );
-    assert_eq!(
-        r"23-05-2024",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_DDMMYYYY)
-    );
-    assert_eq!(
-        r"23/05/2024",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_DDMMYYYYSLASH)
-    );
-    assert_eq!(
-        r"23/5/24",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_DMYSLASH)
-    );
-    assert_eq!(
-        r"23-5-24",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_DMYMINUS)
-    );
-    assert_eq!(
-        r"23-5",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_DMMINUS)
-    );
-    assert_eq!(
-        r"5-24",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_MYMINUS)
-    );
-    assert_eq!(
-        r"05-23-24",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_XLSX14)
-    );
-    assert_eq!(
-        r"23-May-24",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_XLSX15)
-    );
-    assert_eq!(
-        r"23-May",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_XLSX16)
-    );
-    assert_eq!(
-        r"May-24",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_XLSX17)
-    );
-    assert_eq!(
-        r"5/23/24 0:00",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_XLSX22)
-    );
-    assert_eq!(
-        r"23/5/24 0:00",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_DATETIME)
-    );
-    assert_eq!(
-        r"12:00 AM",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_TIME1)
-    );
-    assert_eq!(
-        r"12:00:00 AM",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_TIME2)
-    );
-    assert_eq!(
-        r"0:00",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_TIME3)
-    );
-    assert_eq!(
-        r"0:00:00",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_TIME4)
-    );
-    assert_eq!(
-        r"00:00",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_TIME5)
-    );
-    assert_eq!(
-        r"0:00:00",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_TIME6)
-    );
-    assert_eq!(
-        r"0:00:00",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_TIME8)
-    );
-    assert_eq!(
-        r"2024/05/23",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_YYYYMMDDSLASH)
-    );
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
 
-    let value = String::from("44349.211134259262"); // 2021/06/02 05:04:02
-    assert_eq!(
-        r"2021-06-02",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_YYYYMMDD2)
-    );
-    assert_eq!(
-        r"2021-06-02",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_YYYYMMDD)
-    );
-    assert_eq!(
-        r"02-06-2021",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_DDMMYYYY)
-    );
-    assert_eq!(
-        r"02/06/2021",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_DDMMYYYYSLASH)
-    );
-    assert_eq!(
-        r"2/6/21",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_DMYSLASH)
-    );
-    assert_eq!(
-        r"2-6-21",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_DMYMINUS)
-    );
-    assert_eq!(
-        r"2-6",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_DMMINUS)
-    );
-    assert_eq!(
-        r"6-21",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_MYMINUS)
-    );
-    assert_eq!(
-        r"06-02-21",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_XLSX14)
-    );
-    assert_eq!(
-        r"2-Jun-21",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_XLSX15)
-    );
-    assert_eq!(
-        r"2-Jun",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_XLSX16)
-    );
-    assert_eq!(
-        r"Jun-21",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_XLSX17)
-    );
-    assert_eq!(
-        r"6/2/21 5:04",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_XLSX22)
-    );
-    assert_eq!(
-        r"2/6/21 5:04",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_DATETIME)
-    );
-    assert_eq!(
-        r"5:04 AM",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_TIME1)
-    );
-    assert_eq!(
-        r"5:04:02 AM",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_TIME2)
-    );
-    assert_eq!(
-        r"5:04",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_TIME3)
-    );
-    assert_eq!(
-        r"5:04:02",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_TIME4)
-    );
-    assert_eq!(
-        r"04:02",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_TIME5)
-    );
-    assert_eq!(
-        r"5:04:02",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_TIME6)
-    );
-    assert_eq!(
-        r"5:04:02",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_TIME8)
-    );
-    assert_eq!(
-        r"2021/06/02",
-        to_formatted_string(&value, NumberingFormat::FORMAT_DATE_YYYYMMDDSLASH)
-    );
-    assert_eq!(r"2", to_formatted_string(&value, "d"));
-}
+    use super::*;
 
-#[test]
-fn test_to_formatted_string_am_pm_keeps_the_letter_case_of_the_format() {
+    #[rstest]
+    #[case(r"2024-05-23", NumberingFormat::FORMAT_DATE_YYYYMMDD2)]
+    #[case(r"2024-05-23", NumberingFormat::FORMAT_DATE_YYYYMMDD)]
+    #[case(r"23-05-2024", NumberingFormat::FORMAT_DATE_DDMMYYYY)]
+    #[case(r"23/05/2024", NumberingFormat::FORMAT_DATE_DDMMYYYYSLASH)]
+    #[case(r"23/5/24", NumberingFormat::FORMAT_DATE_DMYSLASH)]
+    #[case(r"23-5-24", NumberingFormat::FORMAT_DATE_DMYMINUS)]
+    #[case(r"23-5", NumberingFormat::FORMAT_DATE_DMMINUS)]
+    #[case(r"5-24", NumberingFormat::FORMAT_DATE_MYMINUS)]
+    #[case(r"05-23-24", NumberingFormat::FORMAT_DATE_XLSX14)]
+    #[case(r"23-May-24", NumberingFormat::FORMAT_DATE_XLSX15)]
+    #[case(r"23-May", NumberingFormat::FORMAT_DATE_XLSX16)]
+    #[case(r"May-24", NumberingFormat::FORMAT_DATE_XLSX17)]
+    #[case(r"5/23/24 0:00", NumberingFormat::FORMAT_DATE_XLSX22)]
+    #[case(r"23/5/24 0:00", NumberingFormat::FORMAT_DATE_DATETIME)]
+    #[case(r"12:00 AM", NumberingFormat::FORMAT_DATE_TIME1)]
+    #[case(r"12:00:00 AM", NumberingFormat::FORMAT_DATE_TIME2)]
+    #[case(r"0:00", NumberingFormat::FORMAT_DATE_TIME3)]
+    #[case(r"0:00:00", NumberingFormat::FORMAT_DATE_TIME4)]
+    #[case(r"00:00", NumberingFormat::FORMAT_DATE_TIME5)]
+    #[case(r"0:00:00", NumberingFormat::FORMAT_DATE_TIME6)]
+    #[case(r"0:00:00", NumberingFormat::FORMAT_DATE_TIME8)]
+    #[case(r"2024/05/23", NumberingFormat::FORMAT_DATE_YYYYMMDDSLASH)]
+    fn test_to_formatted_string_date_2024_5_23(#[case] expected: &str, #[case] format: &str) {
+        let value = "45435"; // 2024/5/23
+        assert_eq!(expected, to_formatted_string(value, format).unwrap());
+    }
+
+    #[rstest]
+    #[case(r"2021-06-02", NumberingFormat::FORMAT_DATE_YYYYMMDD2)]
+    #[case(r"2021-06-02", NumberingFormat::FORMAT_DATE_YYYYMMDD)]
+    #[case(r"02-06-2021", NumberingFormat::FORMAT_DATE_DDMMYYYY)]
+    #[case(r"02/06/2021", NumberingFormat::FORMAT_DATE_DDMMYYYYSLASH)]
+    #[case(r"2/6/21", NumberingFormat::FORMAT_DATE_DMYSLASH)]
+    #[case(r"2-6-21", NumberingFormat::FORMAT_DATE_DMYMINUS)]
+    #[case(r"2-6", NumberingFormat::FORMAT_DATE_DMMINUS)]
+    #[case(r"6-21", NumberingFormat::FORMAT_DATE_MYMINUS)]
+    #[case(r"06-02-21", NumberingFormat::FORMAT_DATE_XLSX14)]
+    #[case(r"2-Jun-21", NumberingFormat::FORMAT_DATE_XLSX15)]
+    #[case(r"2-Jun", NumberingFormat::FORMAT_DATE_XLSX16)]
+    #[case(r"Jun-21", NumberingFormat::FORMAT_DATE_XLSX17)]
+    #[case(r"6/2/21 5:04", NumberingFormat::FORMAT_DATE_XLSX22)]
+    #[case(r"2/6/21 5:04", NumberingFormat::FORMAT_DATE_DATETIME)]
+    #[case(r"5:04 AM", NumberingFormat::FORMAT_DATE_TIME1)]
+    #[case(r"5:04:02 AM", NumberingFormat::FORMAT_DATE_TIME2)]
+    #[case(r"5:04", NumberingFormat::FORMAT_DATE_TIME3)]
+    #[case(r"5:04:02", NumberingFormat::FORMAT_DATE_TIME4)]
+    #[case(r"04:02", NumberingFormat::FORMAT_DATE_TIME5)]
+    #[case(r"5:04:02", NumberingFormat::FORMAT_DATE_TIME6)]
+    #[case(r"5:04:02", NumberingFormat::FORMAT_DATE_TIME8)]
+    #[case(r"2021/06/02", NumberingFormat::FORMAT_DATE_YYYYMMDDSLASH)]
+    #[case(r"2", "d")]
+    fn test_to_formatted_string_date_2021_06_02_05_04_02(
+        #[case] expected: &str,
+        #[case] format: &str,
+    ) {
+        let value = "44349.211134259262"; // 2021/06/02 05:04:02
+        assert_eq!(expected, to_formatted_string(value, format).unwrap());
+    }
+
+    #[rstest]
     // Excel shows the marker with the letters written in the format.
-    assert_eq!("6:00 PM", to_formatted_string("0.75", "h:mm AM/PM"));
-    assert_eq!("6:00 am", to_formatted_string("0.25", "h:mm am/pm"));
-    assert_eq!("12:00 Pm", to_formatted_string("0.5", "h:mm Am/Pm"));
-    assert_eq!("12:00 AM", to_formatted_string("0", "hh:mm AM/PM"));
-    assert_eq!(
-        "11:59:59 PM",
-        to_formatted_string("0.999988", "h:mm:ss AM/PM")
-    );
-    assert_eq!(
-        "1/1/21 2:24 PM",
-        to_formatted_string("44197.6", "m/d/yy h:mm AM/PM")
-    );
-    assert_eq!(
-        "6:00 AM",
-        to_formatted_string("0.25", r"[$-409]h:mm\ AM/PM;@")
-    );
-    assert_eq!(
-        "6:00 PM x",
-        to_formatted_string("0.75", r#"h:mm AM/PM "x""#)
-    );
+    #[case("6:00 PM", "0.75", "h:mm AM/PM")]
+    #[case("6:00 am", "0.25", "h:mm am/pm")]
+    #[case("12:00 Pm", "0.5", "h:mm Am/Pm")]
+    #[case("12:00 AM", "0", "hh:mm AM/PM")]
+    #[case("11:59:59 PM", "0.999988", "h:mm:ss AM/PM")]
+    #[case("1/1/21 2:24 PM", "44197.6", "m/d/yy h:mm AM/PM")]
+    #[case("6:00 AM", "0.25", r"[$-409]h:mm\ AM/PM;@")]
+    #[case("6:00 PM x", "0.75", r#"h:mm AM/PM "x""#)]
     // A/P is the one-letter form and uses the 12-hour clock as well.
-    assert_eq!("6:00:00 P", to_formatted_string("0.75", "h:mm:ss A/P"));
-    assert_eq!("6:00 a", to_formatted_string("0.25", "h:mm a/p"));
+    #[case("6:00:00 P", "0.75", "h:mm:ss A/P")]
+    #[case("6:00 a", "0.25", "h:mm a/p")]
     // Quoted text is not a marker.
-    assert_eq!("18:00 a/p", to_formatted_string("0.75", r#"h:mm "a/p""#));
-    assert_eq!(
-        "12 AM/PM PM",
-        to_formatted_string("0.5", r#"h "AM/PM" AM/PM"#)
-    );
-}
+    #[case("18:00 a/p", "0.75", r#"h:mm "a/p""#)]
+    #[case("12 AM/PM PM", "0.5", r#"h "AM/PM" AM/PM"#)]
+    fn test_to_formatted_string_am_pm_keeps_the_letter_case_of_the_format(
+        #[case] expected: &str,
+        #[case] value: &str,
+        #[case] format: &str,
+    ) {
+        assert_eq!(expected, to_formatted_string(value, format).unwrap());
+    }
 
-// [h] shows the whole hours, counted after rounding to the second like the
-// minutes and seconds next to it. Quoted text after [h] stays text. Expected
-// values are from Excel.
-#[cfg(test)]
-#[rstest::rstest]
-#[case("1234.5678", "[h]:mm:ss", "29629:37:38")]
-#[case("1234.5678", "[h]", "29629")]
-#[case("0.001", "[h]:mm:ss", "0:01:26")]
-#[case("1.005", "[h]:mm:ss", "24:07:12")]
-#[case("0.9999999", "[h]:mm:ss", "24:00:00")]
-#[case("1.9999999", "[h]", "48")]
-#[case("45000.75", "[h]:mm", "1080018:00")]
-#[case("1.5", r#"[h]" hours""#, "36 hours")]
-#[case("0.04", r#"[h]" hrs "ss" s""#, "0 hrs 36 s")]
-#[case("2.75", r#""Total "[h]:mm"#, "Total 66:00")]
-fn test_to_formatted_string_elapsed_hours(
-    #[case] value: &str,
-    #[case] format: &str,
-    #[case] expected: &str,
-) {
-    assert_eq!(expected, to_formatted_string(value, format));
-}
+    // [h] shows the whole hours, counted after rounding to the second like the
+    // minutes and seconds next to it. Quoted text after [h] stays text.
+    // Expected values are from Excel.
 
-// Scientific formats: the mantissa has as many integer digits as the format
-// has placeholders before the point, `#` among several of them makes the
-// exponent a multiple of their count, `E+` always shows the exponent's sign
-// and `E-` only a minus.
-#[cfg(test)]
-#[rstest::rstest]
-#[case("12345.678", "0.00E+00", "1.23E+04")]
-#[case("0.00012", "0.0E+0", "1.2E-4")]
-#[case("0.00012", "0.00E-00", "1.20E-04")]
-#[case("12345", "0.00E-00", "1.23E04")]
-#[case("0", "0.00E+00", "0.00E+00")]
-#[case("-12345.678", "0.00E+00", "-1.23E+04")]
-#[case("-0.000001", "0.00E+00;(0.00E+00)", "(1.00E-06)")]
-#[case("12345", "0E+00", "1E+04")]
-#[case("9.996", "0.00E+00", "1.00E+01")]
-#[case("1E+100", "0.00E+00", "1.00E+100")]
-#[case("12345", "00.0E+0", "12.3E+3")]
-#[case("12345", "##0.0E+0", "12.3E+3")]
-#[case("0.00012", "##0.0E+0", "120.0E-6")]
-#[case("12345", "0.0#E+0", "1.23E+4")]
-#[case("10000", "0.#E+0", "1.E+4")]
-#[case("12345", r#""x "0.00E+00" m""#, "x 1.23E+04 m")]
-fn test_to_formatted_string_scientific(
-    #[case] value: &str,
-    #[case] format: &str,
-    #[case] expected: &str,
-) {
-    assert_eq!(expected, to_formatted_string(value, format));
-}
+    #[rstest]
+    #[case("1234.5678", "[h]:mm:ss", "29629:37:38")]
+    #[case("1234.5678", "[h]", "29629")]
+    #[case("0.001", "[h]:mm:ss", "0:01:26")]
+    #[case("1.005", "[h]:mm:ss", "24:07:12")]
+    #[case("0.9999999", "[h]:mm:ss", "24:00:00")]
+    #[case("1.9999999", "[h]", "48")]
+    #[case("45000.75", "[h]:mm", "1080018:00")]
+    #[case("1.5", r#"[h]" hours""#, "36 hours")]
+    #[case("0.04", r#"[h]" hrs "ss" s""#, "0 hrs 36 s")]
+    #[case("2.75", r#""Total "[h]:mm"#, "Total 66:00")]
+    fn test_to_formatted_string_elapsed_hours(
+        #[case] value: &str,
+        #[case] format: &str,
+        #[case] expected: &str,
+    ) {
+        assert_eq!(expected, to_formatted_string(value, format).unwrap());
+    }
 
-// [mm] and [ss] show the whole minutes or seconds, and [hh], [mm], [ss] pad
-// to two digits. The seconds are rounded first, as for [h].
-#[cfg(test)]
-#[rstest::rstest]
-#[case("1.5", "[mm]:ss", "2160:00")]
-#[case("0.0123", "[mm]:ss", "17:43")]
-#[case("0.0123", "[m]:ss", "17:43")]
-#[case("0.001", "[mm]:ss", "01:26")]
-#[case("0.001", "[m]:ss", "1:26")]
-#[case("0.0123", "[ss]", "1063")]
-#[case("0.00001", "[ss]", "01")]
-#[case("0.00001", "[s]", "1")]
-#[case("0.04", "[hh]:mm", "00:57")]
-#[case("1.5", r#"[mm]" min""#, "2160 min")]
-#[case("1.9999999", "[mm]", "2880")]
-fn test_to_formatted_string_elapsed_minutes_and_seconds(
-    #[case] value: &str,
-    #[case] format: &str,
-    #[case] expected: &str,
-) {
-    assert_eq!(expected, to_formatted_string(value, format));
-}
+    // Scientific formats: the mantissa has as many integer digits as the format
+    // has placeholders before the point, `#` among several of them makes the
+    // exponent a multiple of their count, `E+` always shows the exponent's sign
+    // and `E-` only a minus.
 
-// `m` and `mm` are minutes after an hour code, or after a second code that
-// has no minutes yet, even with text or date codes in between, and before a
-// second code. Otherwise they are the month, also next to a `:`. Expected
-// values are from Excel.
-#[cfg(test)]
-#[rstest::rstest]
-#[case("45000.51", r#"h "h" mm "m""#, "12 h 14 m")]
-#[case("45000.0423", r#"h"h"mm"m""#, "1h00m")]
-#[case("45000.51", "hhmm", "1214")]
-#[case("45000.51", "hh mm", "12 14")]
-#[case("45000.51", "h.mm", "12.14")]
-#[case("45000.51", "h:m", "12:14")]
-#[case("45000.0423", "h:m", "1:0")]
-#[case("45000.51", "m:ss", "14:24")]
-#[case("45000.51", "mm.ss", "14.24")]
-#[case("45000.51", r#"mm"x"ss"#, "14x24")]
-#[case("45000.51", "ss mm", "24 14")]
-#[case("45000.51", "h yyyy mm", "12 2023 14")]
-#[case("45000.51", "h mmm mm", "12 Mar 14")]
-#[case("45000.51", r#"h "mm" mm"#, "12 mm 14")]
-#[case("45000.51", "hh mm A/P", "12 14 P")]
-#[case("45000.51", "[h] mm", "1080012 14")]
-#[case(
-    "45000.51",
-    r#"yyyy"年"m"月"d"日" h"時"m"分""#,
-    "2023年3月15日 12時14分"
-)]
-#[case("45000.51", "h mm mm", "12 14 03")]
-#[case("45000.51", "hh:mm mm", "12:14 03")]
-#[case("45000.51", "mm:ss mm", "14:24 03")]
-#[case("45000.51", "[mm]:ss mm", "64800734:24 03")]
-#[case("45000.51", "dd mm h:mm", "15 03 12:14")]
-#[case("45000.51", "mm dd ss", "03 15 24")]
-#[case("45000.51", "yyyy:mm:dd", "2023:03:15")]
-#[case("45000.51", "dd:mm", "15:03")]
-fn test_to_formatted_string_minutes_or_month(
-    #[case] value: &str,
-    #[case] format: &str,
-    #[case] expected: &str,
-) {
-    assert_eq!(expected, to_formatted_string(value, format));
-}
+    #[rstest]
+    #[case("12345.678", "0.00E+00", "1.23E+04")]
+    #[case("0.00012", "0.0E+0", "1.2E-4")]
+    #[case("0.00012", "0.00E-00", "1.20E-04")]
+    #[case("12345", "0.00E-00", "1.23E04")]
+    #[case("0", "0.00E+00", "0.00E+00")]
+    #[case("-12345.678", "0.00E+00", "-1.23E+04")]
+    #[case("-0.000001", "0.00E+00;(0.00E+00)", "(1.00E-06)")]
+    #[case("12345", "0E+00", "1E+04")]
+    #[case("9.996", "0.00E+00", "1.00E+01")]
+    #[case("1E+100", "0.00E+00", "1.00E+100")]
+    #[case("12345", "00.0E+0", "12.3E+3")]
+    #[case("12345", "##0.0E+0", "12.3E+3")]
+    #[case("0.00012", "##0.0E+0", "120.0E-6")]
+    #[case("12345", "0.0#E+0", "1.23E+4")]
+    #[case("10000", "0.#E+0", "1.E+4")]
+    #[case("12345", r#""x "0.00E+00" m""#, "x 1.23E+04 m")]
+    fn test_to_formatted_string_scientific(
+        #[case] value: &str,
+        #[case] format: &str,
+        #[case] expected: &str,
+    ) {
+        assert_eq!(expected, to_formatted_string(value, format).unwrap());
+    }
 
-// `mmmmm` is the first letter of the month and six or more `m` the full name.
-// Expected values are from Excel.
-#[cfg(test)]
-#[rstest::rstest]
-#[case("44941.6", "mmmmm", "J")]
-#[case("45000.6", "mmmmm", "M")]
-#[case("45184.6", "mmmmm", "S")]
-#[case("45275.6", "mmmmm", "D")]
-#[case("45275.6", "d-mmmmm", "15-D")]
-#[case("45275.6", "dd mmmmm yy", "15 D 23")]
-#[case("45000.6", "mmmmm-yy", "M-23")]
-#[case("45000.6", "mmmmm/mmmmm", "M/M")]
-#[case("45000.6", r#""mmmmm" mmmmm"#, "mmmmm M")]
-#[case("45000.6", "h:mm mmmmm", "14:24 M")]
-#[case("45000.6", "[$-409]mmmmm", "M")]
-#[case("45000.6", "mmmmmm", "March")]
-#[case("45275.6", "mmmmmmm", "December")]
-#[case("45000.6", "mmmmmmmmmm", "March")]
-fn test_to_formatted_string_month_first_letter(
-    #[case] value: &str,
-    #[case] format: &str,
-    #[case] expected: &str,
-) {
-    assert_eq!(expected, to_formatted_string(value, format));
-}
+    // [mm] and [ss] show the whole minutes or seconds, and [hh], [mm], [ss] pad
+    // to two digits. The seconds are rounded first, as for [h].
 
-// Excel reads date and time codes in either letter case. Letters in quotes,
-// after a backslash or in square brackets other than `[h]`, `[mm]` and `[ss]`
-// are not date codes. Expected values are from Excel, except `[RED]` and
-// `[DBNum1]` which keep the number path.
-#[cfg(test)]
-#[rstest::rstest]
-#[case("45000.6", "YYYY-MM-DD", "2023-03-15")]
-#[case("45000.6", "DD/MM/YYYY", "15/03/2023")]
-#[case("45000.6", "MM/DD/YY HH:MM", "03/15/23 14:24")]
-#[case("45000.6", "HH:MM:SS", "14:24:00")]
-#[case("45000.25", "HH:MM:SS.000", "06:00:00.000")]
-#[case("45000.6", "H:MM AM/PM", "2:24 PM")]
-#[case("45000.6", "D-MMM-YY", "15-Mar-23")]
-#[case("45000.6", "MMMM D, YYYY", "March 15, 2023")]
-#[case("45000.6", "DDD, MMM D", "Wed, Mar 15")]
-#[case("45000.6", "DDDD", "Wednesday")]
-#[case("45000.6", "MMMMM", "M")]
-#[case("45000.6", "YY", "23")]
-#[case("45000.6", "mmm-YY", "Mar-23")]
-#[case("45000.6", "[H]:MM:SS", "1080014:24:00")]
-#[case("1234.5", r#"#,##0 "HMSDY""#, "1,235 HMSDY")]
-#[case("1234.5", r"0.0 \H", "1234.5 H")]
-#[case("-5", "[RED]0.00", "-5.00")]
-#[case("1234.5", "[MAGENTA]0", "1235")]
-#[case("1234.5", "[DBNum1]0", "1235")]
-fn test_to_formatted_string_upper_case_date_codes(
-    #[case] value: &str,
-    #[case] format: &str,
-    #[case] expected: &str,
-) {
-    assert_eq!(expected, to_formatted_string(value, format));
-}
+    #[rstest]
+    #[case("1.5", "[mm]:ss", "2160:00")]
+    #[case("0.0123", "[mm]:ss", "17:43")]
+    #[case("0.0123", "[m]:ss", "17:43")]
+    #[case("0.001", "[mm]:ss", "01:26")]
+    #[case("0.001", "[m]:ss", "1:26")]
+    #[case("0.0123", "[ss]", "1063")]
+    #[case("0.00001", "[ss]", "01")]
+    #[case("0.00001", "[s]", "1")]
+    #[case("0.04", "[hh]:mm", "00:57")]
+    #[case("1.5", r#"[mm]" min""#, "2160 min")]
+    #[case("1.9999999", "[mm]", "2880")]
+    fn test_to_formatted_string_elapsed_minutes_and_seconds(
+        #[case] value: &str,
+        #[case] format: &str,
+        #[case] expected: &str,
+    ) {
+        assert_eq!(expected, to_formatted_string(value, format).unwrap());
+    }
 
-// Excel shows `s` as the seconds without a leading zero, and `ss` or a longer
-// run with one. Expected values are from Excel.
-#[cfg(test)]
-#[rstest::rstest]
-#[case("45000.6", "s", "0")]
-#[case("45000.12783564815", "s", "5")]
-#[case("45000.9999", "s", "51")]
-#[case("45000.12783564815", "S", "5")]
-#[case("45000.12783564815", "h:m:s", "3:4:5")]
-#[case("45000.12783564815", "h:mm:s", "3:04:5")]
-#[case("45000.12783564815", "mm:s", "04:5")]
-#[case("45000.12783564815", "s:m", "5:4")]
-#[case("45000.12783564815", "h:m:s AM/PM", "3:4:5 AM")]
-#[case("45000.12783564815", "[h]:m:s", "1080003:4:5")]
-#[case("45000.12783564815", "[mm]:s", "64800184:5")]
-#[case("45000.12783564815", "yyyy-mm-dd h:m:s", "2023-03-15 3:4:5")]
-#[case("45000.12783564815", r#"h "h" m "m" s "s""#, "3 h 4 m 5 s")]
-#[case("45000.12783564815", "sss", "05")]
-#[case("45000.60005787037", "h:mm:ss.s", "14:24:05.5")]
-#[case("45000.60005787037", r"h\s", "14s")]
-fn test_to_formatted_string_single_s_seconds(
-    #[case] value: &str,
-    #[case] format: &str,
-    #[case] expected: &str,
-) {
-    assert_eq!(expected, to_formatted_string(value, format));
-}
+    // `m` and `mm` are minutes after an hour code, or after a second code that
+    // has no minutes yet, even with text or date codes in between, and before a
+    // second code. Otherwise they are the month, also next to a `:`. Expected
+    // values are from Excel.
 
-#[test]
-fn test_to_formatted_string_zero_section_with_only_escaped_literals() {
-    let format = r"#,##0_);[Red]\(#,##0\);\-\ \ ";
+    #[rstest]
+    #[case("45000.51", r#"h "h" mm "m""#, "12 h 14 m")]
+    #[case("45000.0423", r#"h"h"mm"m""#, "1h00m")]
+    #[case("45000.51", "hhmm", "1214")]
+    #[case("45000.51", "hh mm", "12 14")]
+    #[case("45000.51", "h.mm", "12.14")]
+    #[case("45000.51", "h:m", "12:14")]
+    #[case("45000.0423", "h:m", "1:0")]
+    #[case("45000.51", "m:ss", "14:24")]
+    #[case("45000.51", "mm.ss", "14.24")]
+    #[case("45000.51", r#"mm"x"ss"#, "14x24")]
+    #[case("45000.51", "ss mm", "24 14")]
+    #[case("45000.51", "h yyyy mm", "12 2023 14")]
+    #[case("45000.51", "h mmm mm", "12 Mar 14")]
+    #[case("45000.51", r#"h "mm" mm"#, "12 mm 14")]
+    #[case("45000.51", "hh mm A/P", "12 14 P")]
+    #[case("45000.51", "[h] mm", "1080012 14")]
+    #[case(
+        "45000.51",
+        r#"yyyy"年"m"月"d"日" h"時"m"分""#,
+        "2023年3月15日 12時14分"
+    )]
+    #[case("45000.51", "h mm mm", "12 14 03")]
+    #[case("45000.51", "hh:mm mm", "12:14 03")]
+    #[case("45000.51", "mm:ss mm", "14:24 03")]
+    #[case("45000.51", "[mm]:ss mm", "64800734:24 03")]
+    #[case("45000.51", "dd mm h:mm", "15 03 12:14")]
+    #[case("45000.51", "mm dd ss", "03 15 24")]
+    #[case("45000.51", "yyyy:mm:dd", "2023:03:15")]
+    #[case("45000.51", "dd:mm", "15:03")]
+    fn test_to_formatted_string_minutes_or_month(
+        #[case] value: &str,
+        #[case] format: &str,
+        #[case] expected: &str,
+    ) {
+        assert_eq!(expected, to_formatted_string(value, format).unwrap());
+    }
 
-    assert_eq!("-  ", to_formatted_string("0", format));
-    assert_eq!(
-        "FALSE",
-        to_formatted_string("0", r#""TRUE";"TRUE";"FALSE""#)
-    );
-    assert_eq!("", to_formatted_string("0", "0;-0;"));
-}
+    // `mmmmm` is the first letter of the month and six or more `m` the full
+    // name. Expected values are from Excel.
 
-#[test]
-fn test_to_formatted_string_quoted_text_around_a_placeholder() {
-    // Starts and ends with a quote but is not a quoted number: this used to
-    // panic on `parse::<f64>().unwrap()`.
-    assert_eq!("Qty 5 pcs", to_formatted_string("5", r#""Qty "0" pcs""#));
-    assert_eq!(
-        "Total: 1,234.50 EUR",
-        to_formatted_string("1234.5", r##""Total: "#,##0.00" EUR""##)
-    );
-}
+    #[rstest]
+    #[case("44941.6", "mmmmm", "J")]
+    #[case("45000.6", "mmmmm", "M")]
+    #[case("45184.6", "mmmmm", "S")]
+    #[case("45275.6", "mmmmm", "D")]
+    #[case("45275.6", "d-mmmmm", "15-D")]
+    #[case("45275.6", "dd mmmmm yy", "15 D 23")]
+    #[case("45000.6", "mmmmm-yy", "M-23")]
+    #[case("45000.6", "mmmmm/mmmmm", "M/M")]
+    #[case("45000.6", r#""mmmmm" mmmmm"#, "mmmmm M")]
+    #[case("45000.6", "h:mm mmmmm", "14:24 M")]
+    #[case("45000.6", "[$-409]mmmmm", "M")]
+    #[case("45000.6", "mmmmmm", "March")]
+    #[case("45275.6", "mmmmmmm", "December")]
+    #[case("45000.6", "mmmmmmmmmm", "March")]
+    fn test_to_formatted_string_month_first_letter(
+        #[case] value: &str,
+        #[case] format: &str,
+        #[case] expected: &str,
+    ) {
+        assert_eq!(expected, to_formatted_string(value, format).unwrap());
+    }
 
-#[test]
-fn test_to_formatted_string_general_with_literal_text() {
-    assert_eq!("12명", to_formatted_string("12", r#"General"명""#));
-    assert_eq!("-12명", to_formatted_string("-12", r#"General"명""#));
-    assert_eq!("제3호", to_formatted_string("3", r#""제"General"호""#));
-    assert_eq!("1.5 kg", to_formatted_string("1.5", r#"General" kg""#));
-    assert_eq!("-5", to_formatted_string("-5", "General;[Red]-General"));
-    assert_eq!("5 pcs", to_formatted_string("5", r"General\ \p\c\s"));
-    // `[DBNum1]` and the locale bracket are dropped; the digits stay Arabic.
-    assert_eq!(
-        "1234",
-        to_formatted_string("1234", "[DBNum1][$-412]General")
-    );
+    // Excel reads date and time codes in either letter case. Letters in quotes,
+    // after a backslash or in square brackets other than `[h]`, `[mm]` and
+    // `[ss]` are not date codes. Expected values are from Excel, except `[RED]`
+    // and `[DBNum1]` which keep the number path.
+
+    #[rstest]
+    #[case("45000.6", "YYYY-MM-DD", "2023-03-15")]
+    #[case("45000.6", "DD/MM/YYYY", "15/03/2023")]
+    #[case("45000.6", "MM/DD/YY HH:MM", "03/15/23 14:24")]
+    #[case("45000.6", "HH:MM:SS", "14:24:00")]
+    #[case("45000.25", "HH:MM:SS.000", "06:00:00.000")]
+    #[case("45000.6", "H:MM AM/PM", "2:24 PM")]
+    #[case("45000.6", "D-MMM-YY", "15-Mar-23")]
+    #[case("45000.6", "MMMM D, YYYY", "March 15, 2023")]
+    #[case("45000.6", "DDD, MMM D", "Wed, Mar 15")]
+    #[case("45000.6", "DDDD", "Wednesday")]
+    #[case("45000.6", "MMMMM", "M")]
+    #[case("45000.6", "YY", "23")]
+    #[case("45000.6", "mmm-YY", "Mar-23")]
+    #[case("45000.6", "[H]:MM:SS", "1080014:24:00")]
+    #[case("1234.5", r#"#,##0 "HMSDY""#, "1,235 HMSDY")]
+    #[case("1234.5", r"0.0 \H", "1234.5 H")]
+    #[case("-5", "[RED]0.00", "-5.00")]
+    #[case("1234.5", "[MAGENTA]0", "1235")]
+    #[case("1234.5", "[DBNum1]0", "1235")]
+    fn test_to_formatted_string_upper_case_date_codes(
+        #[case] value: &str,
+        #[case] format: &str,
+        #[case] expected: &str,
+    ) {
+        assert_eq!(expected, to_formatted_string(value, format).unwrap());
+    }
+
+    // Excel shows `s` as the seconds without a leading zero, and `ss` or a
+    // longer run with one. Expected values are from Excel.
+
+    #[rstest]
+    #[case("45000.6", "s", "0")]
+    #[case("45000.12783564815", "s", "5")]
+    #[case("45000.9999", "s", "51")]
+    #[case("45000.12783564815", "S", "5")]
+    #[case("45000.12783564815", "h:m:s", "3:4:5")]
+    #[case("45000.12783564815", "h:mm:s", "3:04:5")]
+    #[case("45000.12783564815", "mm:s", "04:5")]
+    #[case("45000.12783564815", "s:m", "5:4")]
+    #[case("45000.12783564815", "h:m:s AM/PM", "3:4:5 AM")]
+    #[case("45000.12783564815", "[h]:m:s", "1080003:4:5")]
+    #[case("45000.12783564815", "[mm]:s", "64800184:5")]
+    #[case("45000.12783564815", "yyyy-mm-dd h:m:s", "2023-03-15 3:4:5")]
+    #[case("45000.12783564815", r#"h "h" m "m" s "s""#, "3 h 4 m 5 s")]
+    #[case("45000.12783564815", "sss", "05")]
+    #[case("45000.60005787037", "h:mm:ss.s", "14:24:05.5")]
+    #[case("45000.60005787037", r"h\s", "14s")]
+    fn test_to_formatted_string_single_s_seconds(
+        #[case] value: &str,
+        #[case] format: &str,
+        #[case] expected: &str,
+    ) {
+        assert_eq!(expected, to_formatted_string(value, format).unwrap());
+    }
+
+    #[rstest]
+    #[case("-  ", "0", r"#,##0_);[Red]\(#,##0\);\-\ \ ")]
+    #[case("FALSE", "0", r#""TRUE";"TRUE";"FALSE""#)]
+    #[case("", "0", "0;-0;")]
+    fn test_to_formatted_string_zero_section_with_only_escaped_literals(
+        #[case] expected: &str,
+        #[case] value: &str,
+        #[case] format: &str,
+    ) {
+        assert_eq!(expected, to_formatted_string(value, format).unwrap());
+    }
+
+    #[rstest]
+    #[case("Qty 5 pcs", "5", r#""Qty "0" pcs""#)]
+    #[case("Total: 1,234.50 EUR", "1234.5", r##""Total: "#,##0.00" EUR""##)]
+    fn test_to_formatted_string_quoted_text_around_a_placeholder(
+        #[case] expected: &str,
+        #[case] value: &str,
+        #[case] format: &str,
+    ) {
+        // Starts and ends with a quote but is not a quoted number: this used to
+        // panic on `parse::<f64>().unwrap()`.
+        assert_eq!(expected, to_formatted_string(value, format).unwrap());
+    }
+
+    #[rstest]
+    #[case("12명", "12", r#"General"명""#)]
+    #[case("-12명", "-12", r#"General"명""#)]
+    #[case("제3호", "3", r#""제"General"호""#)]
+    #[case("1.5 kg", "1.5", r#"General" kg""#)]
+    #[case("-5", "-5", "General;[Red]-General")]
+    #[case("5 pcs", "5", r"General\ \p\c\s")]
+    // `[DBNum1]` and the locale bracket are dropped; the digits stay
+    // Arabic.
+    #[case("1234", "1234", "[DBNum1][$-412]General")]
     // Quoted "General" is literal text.
-    assert_eq!("General", to_formatted_string("5", r#""General""#));
-}
+    #[case("General", "5", r#""General""#)]
+    fn test_to_formatted_string_general_with_literal_text(
+        #[case] expected: &str,
+        #[case] value: &str,
+        #[case] format: &str,
+    ) {
+        assert_eq!(expected, to_formatted_string(value, format).unwrap());
+    }
 
-#[test]
-fn test_to_formatted_string_locale_name_brackets_show_nothing() {
+    #[rstest]
     // Recent Excel versions write locale names instead of hexadecimal IDs.
-    assert_eq!(
-        "2026-12-07",
-        to_formatted_string("46363", "[$-ko-KR]yyyy-mm-dd")
-    );
-    assert_eq!(
-        "December 7, 2026",
-        to_formatted_string("46363", "[$-en-US]mmmm d, yyyy;@")
-    );
-    assert_eq!(
-        "6:00 PM",
-        to_formatted_string("0.75", "[$-en-US]h:mm AM/PM")
-    );
-    assert_eq!(
-        "Monday, December 7, 2026",
-        to_formatted_string("46363", "[$-x-sysdate]dddd, mmmm d, yyyy")
-    );
+    #[case("2026-12-07", "46363", "[$-ko-KR]yyyy-mm-dd")]
+    #[case("December 7, 2026", "46363", "[$-en-US]mmmm d, yyyy;@")]
+    #[case("6:00 PM", "0.75", "[$-en-US]h:mm AM/PM")]
+    #[case("Monday, December 7, 2026", "46363", "[$-x-sysdate]dddd, mmmm d, yyyy")]
     // Letters of the locale name are not date codes.
-    assert_eq!("1,234", to_formatted_string("1234", "[$-de-DE]#,##0"));
-    assert_eq!("1,234.00", to_formatted_string("1234", "[$-es-ES]#,##0.00"));
-    assert_eq!("25.6%", to_formatted_string("0.256", "[$-de-DE]0.0%"));
+    #[case("1,234", "1234", "[$-de-DE]#,##0")]
+    #[case("1,234.00", "1234", "[$-es-ES]#,##0.00")]
+    #[case("25.6%", "0.256", "[$-de-DE]0.0%")]
     // Hexadecimal locale IDs keep working.
-    assert_eq!(
-        "2026-12-07",
-        to_formatted_string("46363", "[$-412]yyyy-mm-dd")
-    );
-}
+    #[case("2026-12-07", "46363", "[$-412]yyyy-mm-dd")]
+    fn test_to_formatted_string_locale_name_brackets_show_nothing(
+        #[case] expected: &str,
+        #[case] value: &str,
+        #[case] format: &str,
+    ) {
+        assert_eq!(expected, to_formatted_string(value, format).unwrap());
+    }
 
-#[test]
-fn test_to_formatted_string_currency_bracket_shows_its_currency_string() {
-    assert_eq!("₩1,234", to_formatted_string("1234", "[$₩-412]#,##0"));
-    assert_eq!(
-        "$1,234.50",
-        to_formatted_string("1234.5", "[$$-409]#,##0.00")
-    );
-    assert_eq!(
-        "1,234.50 €",
-        to_formatted_string("1234.5", "#,##0.00 [$€-1]")
-    );
-    assert_eq!("USD 1,234", to_formatted_string("1234", "[$USD-409] #,##0"));
-    assert_eq!("€1,234", to_formatted_string("1234", "[$€]#,##0"));
-    assert_eq!(
-        "-₩1,234",
-        to_formatted_string("-1234", "[$₩-412]#,##0;-[$₩-412]#,##0")
-    );
+    #[rstest]
+    #[case("₩1,234", "1234", "[$₩-412]#,##0")]
+    #[case("$1,234.50", "1234.5", "[$$-409]#,##0.00")]
+    #[case("1,234.50 €", "1234.5", "#,##0.00 [$€-1]")]
+    #[case("USD 1,234", "1234", "[$USD-409] #,##0")]
+    #[case("€1,234", "1234", "[$€]#,##0")]
+    #[case("-₩1,234", "-1234", "[$₩-412]#,##0;-[$₩-412]#,##0")]
     // A bracket without a currency string only sets the locale.
-    assert_eq!("1,234", to_formatted_string("1234", "[$-412]#,##0"));
-}
+    #[case("1,234", "1234", "[$-412]#,##0")]
+    fn test_to_formatted_string_currency_bracket_shows_its_currency_string(
+        #[case] expected: &str,
+        #[case] value: &str,
+        #[case] format: &str,
+    ) {
+        assert_eq!(expected, to_formatted_string(value, format).unwrap());
+    }
 
-#[test]
-fn test_to_formatted_string_percent_negative_section() {
-    assert_eq!("-25.0%", to_formatted_string("-0.25", "0.0%;[Red]-0.0%"));
-    assert_eq!("(25.0%)", to_formatted_string("-0.25", "0.0%;(0.0%)"));
-    assert_eq!("-25.0%", to_formatted_string("-0.25", r"0.0%;\-0.0%"));
-}
+    #[rstest]
+    #[case("-25.0%", "-0.25", "0.0%;[Red]-0.0%")]
+    #[case("(25.0%)", "-0.25", "0.0%;(0.0%)")]
+    #[case("-25.0%", "-0.25", r"0.0%;\-0.0%")]
+    fn test_to_formatted_string_percent_negative_section(
+        #[case] expected: &str,
+        #[case] value: &str,
+        #[case] format: &str,
+    ) {
+        assert_eq!(expected, to_formatted_string(value, format).unwrap());
+    }
 
-// A fraction format shows the closest fraction whose denominator fits its `?`
-// placeholders, as in the built-in formats `# ?/?` and `# ??/??`. Expected
-// values are from Excel.
-#[cfg(test)]
-#[rstest::rstest]
-#[case("3.14159", "# ?/?", "3 1/7")]
-#[case("-3.14159", "# ?/?", "-3 1/7")]
-#[case("2.3333", "# ?/?", "2 1/3")]
-#[case("1.25", "# ?/?", "1 1/4")]
-#[case("3.14159", "# ??/??", "3 14/99")]
-#[case("2.71828", "# ??/??", "2 51/71")]
-#[case("12.34", "# ??/??", "12 17/50")]
-#[case("1.75", "?/?", "7/4")]
-fn test_to_formatted_string_fraction_denominator_digits(
-    #[case] value: &str,
-    #[case] format: &str,
-    #[case] expected: &str,
-) {
-    assert_eq!(expected, to_formatted_string(value, format));
-}
+    // A fraction format shows the closest fraction whose denominator fits its
+    // `?` placeholders, as in the built-in formats `# ?/?` and `# ??/??`.
+    // Expected values are from Excel.
 
-// The percent sign stays where it is in the format, after the text between it
-// and the digits; thousands separators work like in other number formats; an
-// escaped or quoted percent sign is plain text and does not multiply by 100.
-// Expected values are from Excel.
-#[cfg(test)]
-#[rstest::rstest]
-#[case("0.25", "0.00 %", "25.00 %")]
-#[case("-0.25", "0 %", "-25 %")]
-#[case("12.345", "#,##0.0%", "1,234.5%")]
-#[case("-12.345", "#,##0%", "-1,235%")]
-#[case("12.345", "#,##0.00 %", "1,234.50 %")]
-#[case("0.25", r"0.00\%", "0.25%")]
-#[case("12.345", r"0.0 \%", "12.3 %")]
-#[case("0.25", r"\%0.0", "%0.3")]
-#[case("0.25", r"0.0\%%", "25.0%%")]
-#[case("0.25", r#"0%"%""#, "25%%")]
-#[case("0.25", r#"0.0"%""#, "0.3%")]
-#[case("0.25", r#"0.0% "up""#, "25.0% up")]
-#[case("1.065", "0%", "107%")]
-fn test_to_formatted_string_percent_literals(
-    #[case] value: &str,
-    #[case] format: &str,
-    #[case] expected: &str,
-) {
-    assert_eq!(expected, to_formatted_string(value, format));
-}
+    #[rstest]
+    #[case("3.14159", "# ?/?", "3 1/7")]
+    #[case("-3.14159", "# ?/?", "-3 1/7")]
+    #[case("2.3333", "# ?/?", "2 1/3")]
+    #[case("1.25", "# ?/?", "1 1/4")]
+    #[case("3.14159", "# ??/??", "3 14/99")]
+    #[case("2.71828", "# ??/??", "2 51/71")]
+    #[case("12.34", "# ??/??", "12 17/50")]
+    #[case("1.75", "?/?", "7/4")]
+    fn test_to_formatted_string_fraction_denominator_digits(
+        #[case] value: &str,
+        #[case] format: &str,
+        #[case] expected: &str,
+    ) {
+        assert_eq!(expected, to_formatted_string(value, format).unwrap());
+    }
 
-// Text between digit placeholders stays where it stands, and the digits fill
-// the placeholders from the right, as in phone and ID number formats (#230).
-// Expected values are from Excel.
-#[cfg(test)]
-#[rstest::rstest]
-#[case("5", "000-000", "000-005")]
-#[case("123456", "000-000", "123-456")]
-#[case("1012345678", "000-0000-0000", "010-1234-5678")]
-#[case("1234567890", "000-00-00000", "123-45-67890")]
-#[case("1234567", "(000) 000-0000", "(000) 123-4567")]
-#[case("1234", "0 0 0 0", "1 2 3 4")]
-#[case("12", r"#\ #", "1 2")]
-#[case("1234", r"0\-000", "1-234")]
-#[case("1234", r#"0"-"000"#, "1-234")]
-#[case("1234", "#-#", "123-4")]
-#[case("1234.5", "0-000.00", "1-234.50")]
-#[case("-1234", "0-000", "-1-234")]
-fn test_to_formatted_string_literals_between_digits(
-    #[case] value: &str,
-    #[case] format: &str,
-    #[case] expected: &str,
-) {
-    assert_eq!(expected, to_formatted_string(value, format));
-}
+    // The percent sign stays where it is in the format, after the text between
+    // it and the digits; thousands separators work like in other number
+    // formats; an escaped or quoted percent sign is plain text and does not
+    // multiply by 100. Expected values are from Excel.
 
-// A single-section format shows the minus sign in front of the whole result,
-// before the text in front of the digits, and no sign when the shown number
-// is zero. Expected values are from Excel.
-#[cfg(test)]
-#[rstest::rstest]
-#[case("-1", "$#,##0.00", "-$1.00")]
-#[case("-1234.5", "€#,##0.00", "-€1,234.50")]
-#[case("-1234.5", "[$€-407]#,##0.00", "-€1,234.50")]
-#[case("-1", r#"$0.00 "USD""#, "-$1.00 USD")]
-#[case("-1", r#""Total: "0.00"#, "-Total: 1.00")]
-#[case("-0.25", r#""Rate: "0.0%"#, "-Rate: 25.0%")]
-#[case("-1", "(0.00)", "-(1.00)")]
-#[case("-0.5", "$#,##0", "-$1")]
-#[case("-1", r#"#,##0.00" €""#, "-1.00 €")]
-#[case("-0.001", "0.00", "0.00")]
-#[case("-0.001", "$#,##0.00", "$0.00")]
-#[case("-0.25", "$#,##0", "$0")]
-#[case("-1", "$0.00;-$0.00", "-$1.00")]
-fn test_to_formatted_string_minus_sign_before_literal_text(
-    #[case] value: &str,
-    #[case] format: &str,
-    #[case] expected: &str,
-) {
-    assert_eq!(expected, to_formatted_string(value, format));
-}
+    #[rstest]
+    #[case("0.25", "0.00 %", "25.00 %")]
+    #[case("-0.25", "0 %", "-25 %")]
+    #[case("12.345", "#,##0.0%", "1,234.5%")]
+    #[case("-12.345", "#,##0%", "-1,235%")]
+    #[case("12.345", "#,##0.00 %", "1,234.50 %")]
+    #[case("0.25", r"0.00\%", "0.25%")]
+    #[case("12.345", r"0.0 \%", "12.3 %")]
+    #[case("0.25", r"\%0.0", "%0.3")]
+    #[case("0.25", r"0.0\%%", "25.0%%")]
+    #[case("0.25", r#"0%"%""#, "25%%")]
+    #[case("0.25", r#"0.0"%""#, "0.3%")]
+    #[case("0.25", r#"0.0% "up""#, "25.0% up")]
+    #[case("1.065", "0%", "107%")]
+    fn test_to_formatted_string_percent_literals(
+        #[case] value: &str,
+        #[case] format: &str,
+        #[case] expected: &str,
+    ) {
+        assert_eq!(expected, to_formatted_string(value, format).unwrap());
+    }
 
-// `#` shows only significant digits: no trailing zeros after the `0`
-// placeholders of the fraction, and no lone integer zero when the integer part
-// has no `0` placeholder. The first four cases are the examples in Microsoft's
-// "Number format codes" article.
-#[cfg(test)]
-#[rstest::rstest]
-#[case("8.9", "#.000", "8.900")]
-#[case("0.631", "0.#", "0.6")]
-#[case("12", "#.0#", "12.0")]
-#[case("1234.568", "#.0#", "1234.57")]
-#[case("1234.5", "#,##0.0#", "1,234.5")]
-#[case("1234.5678", "#,##0.0#", "1,234.57")]
-#[case("0.5", "#.##", ".5")]
-#[case("-0.5", "#.##", "-.5")]
-#[case("1", "#.##", "1.")]
-#[case("0", "#,###", "")]
-#[case("1000", "#,###", "1,000")]
-#[case("0.5", "0.0#", "0.5")]
-#[case("2.5", r#"#.## "kg""#, "2.5 kg")]
-fn test_to_formatted_string_optional_digits(
-    #[case] value: &str,
-    #[case] format: &str,
-    #[case] expected: &str,
-) {
-    assert_eq!(expected, to_formatted_string(value, format));
-}
+    // Text between digit placeholders stays where it stands, and the digits
+    // fill the placeholders from the right, as in phone and ID number formats
+    // (#230). Expected values are from Excel.
 
-// `?` is a digit placeholder like `#`, but shows a space where a digit without
-// value is left out. `???.???` and `0.0?` are the examples in Microsoft's
-// "Number format codes" article; the accounting formats are the built-in ones,
-// which show zero as a dash.
-#[cfg(test)]
-#[rstest::rstest]
-#[case("0", NumberingFormat::FORMAT_ACCOUNTING_USD, "$ -")]
-#[case("1234.5", NumberingFormat::FORMAT_ACCOUNTING_USD, "$ 1,234.50")]
-#[case("0", NumberingFormat::FORMAT_ACCOUNTING_EUR, "€ -")]
-#[case("0", r#"_(* #,##0.00_);_(* \(#,##0.00\);_(* "-"??_);_(@_)"#, "-")]
-#[case("-5", r#"_(* #,##0.00_);_(* \(#,##0.00\);_(* "-"??_);_(@_)"#, "(5.00)")]
-#[case("4.398", r"\|???.???\|", "|  4.398|")]
-#[case("102.65", r"\|???.???\|", "|102.65 |")]
-#[case("2.8", r"\|???.???\|", "|  2.8  |")]
-#[case("8.9", r"0.0?\|", "8.9 |")]
-#[case("88.99", r"0.0?\|", "88.99|")]
-#[case("5", "$??0.00", "$  5.00")]
-#[case("1234", "$??0.00", "$1234.00")]
-#[case("5", r"\|?,??0\|", "|    5|")]
-#[case("1234", "?,??0", "1,234")]
-#[case("1234", "?,000", "1,234")]
-#[case("1234", "#,000", "1,234")]
-#[case("1234567", "???,", "1235")]
-#[case("0.25", "$??0%", "$ 25%")]
-#[case("12", r"\|???-???\|", "|   - 12|")]
-#[case("0", r"\|??\|", "|  |")]
-#[case("5", r#"0" ok?""#, "5 ok?")]
-#[case("5", r"0\?", "5?")]
-#[case("5", r#"??" km/h""#, "5 km/h")]
-// Without a placeholder in front of the decimal point, the integer part is
-// still shown, but not a zero.
-#[case("1.5", ".??", "1.5")]
-#[case("8.9", r"\|.???\|", "|8.9  |")]
-#[case("0.5", ".??", ".5")]
-#[case("1.5", ".00", "1.50")]
-#[case("-12.25", ".##", "-12.25")]
-#[case("0.125", ".0%", "12.5%")]
-#[case("1.5", "[<10].00;0", "1.50")]
-#[case("5", r#""No."0"#, "No.5")]
-fn test_to_formatted_string_question_mark(
-    #[case] value: &str,
-    #[case] format: &str,
-    #[case] expected: &str,
-) {
-    assert_eq!(expected, to_formatted_string(value, format));
-}
+    #[rstest]
+    #[case("5", "000-000", "000-005")]
+    #[case("123456", "000-000", "123-456")]
+    #[case("1012345678", "000-0000-0000", "010-1234-5678")]
+    #[case("1234567890", "000-00-00000", "123-45-67890")]
+    #[case("1234567", "(000) 000-0000", "(000) 123-4567")]
+    #[case("1234", "0 0 0 0", "1 2 3 4")]
+    #[case("12", r"#\ #", "1 2")]
+    #[case("1234", r"0\-000", "1-234")]
+    #[case("1234", r#"0"-"000"#, "1-234")]
+    #[case("1234", "#-#", "123-4")]
+    #[case("1234.5", "0-000.00", "1-234.50")]
+    #[case("-1234", "0-000", "-1-234")]
+    fn test_to_formatted_string_literals_between_digits(
+        #[case] value: &str,
+        #[case] format: &str,
+        #[case] expected: &str,
+    ) {
+        assert_eq!(expected, to_formatted_string(value, format).unwrap());
+    }
 
-// Text is shown with the text section of the format: the fourth section, or a
-// last section that contains `@`. Without one, text is shown as it is.
-#[cfg(test)]
-#[rstest::rstest]
-#[case("홍길동", r#"@" 님""#, "홍길동 님")]
-#[case("abc", r#""<"@">""#, "<abc>")]
-#[case("abc", r#"0;-0;0;"Text: "@"#, "Text: abc")]
-#[case("abc", r#"#,##0;[Red]-#,##0;"-";[Blue]@"#, "abc")]
-#[case("abc", r"0;-0;0;\(@\)", "(abc)")]
-#[case("abc", r"0;-0;0;@_)", "abc ")]
-#[case("abc", r#"0;"@""#, "abc")]
-#[case("abc", "0;-0;0", "abc")]
-#[case("abc", "0.00", "abc")]
-#[case("abc", "@", "abc")]
-fn test_to_formatted_string_text_section(
-    #[case] value: &str,
-    #[case] format: &str,
-    #[case] expected: &str,
-) {
-    assert_eq!(expected, to_formatted_string(value, format));
-}
+    // A single-section format shows the minus sign in front of the whole
+    // result, before the text in front of the digits, and no sign when the
+    // shown number is zero. Expected values are from Excel.
 
-#[test]
-fn test_to_formatted_string_negative_with_condition() {
+    #[rstest]
+    #[case("-1", "$#,##0.00", "-$1.00")]
+    #[case("-1234.5", "€#,##0.00", "-€1,234.50")]
+    #[case("-1234.5", "[$€-407]#,##0.00", "-€1,234.50")]
+    #[case("-1", r#"$0.00 "USD""#, "-$1.00 USD")]
+    #[case("-1", r#""Total: "0.00"#, "-Total: 1.00")]
+    #[case("-0.25", r#""Rate: "0.0%"#, "-Rate: 25.0%")]
+    #[case("-1", "(0.00)", "-(1.00)")]
+    #[case("-0.5", "$#,##0", "-$1")]
+    #[case("-1", r#"#,##0.00" €""#, "-1.00 €")]
+    #[case("-0.001", "0.00", "0.00")]
+    #[case("-0.001", "$#,##0.00", "$0.00")]
+    #[case("-0.25", "$#,##0", "$0")]
+    #[case("-1", "$0.00;-$0.00", "-$1.00")]
+    fn test_to_formatted_string_minus_sign_before_literal_text(
+        #[case] value: &str,
+        #[case] format: &str,
+        #[case] expected: &str,
+    ) {
+        assert_eq!(expected, to_formatted_string(value, format).unwrap());
+    }
+
+    // `#` shows only significant digits: no trailing zeros after the `0`
+    // placeholders of the fraction, and no lone integer zero when the integer
+    // part has no `0` placeholder. The first four cases are the examples in
+    // Microsoft's "Number format codes" article.
+
+    #[rstest]
+    #[case("8.9", "#.000", "8.900")]
+    #[case("0.631", "0.#", "0.6")]
+    #[case("12", "#.0#", "12.0")]
+    #[case("1234.568", "#.0#", "1234.57")]
+    #[case("1234.5", "#,##0.0#", "1,234.5")]
+    #[case("1234.5678", "#,##0.0#", "1,234.57")]
+    #[case("0.5", "#.##", ".5")]
+    #[case("-0.5", "#.##", "-.5")]
+    #[case("1", "#.##", "1.")]
+    #[case("0", "#,###", "")]
+    #[case("1000", "#,###", "1,000")]
+    #[case("0.5", "0.0#", "0.5")]
+    #[case("2.5", r#"#.## "kg""#, "2.5 kg")]
+    fn test_to_formatted_string_optional_digits(
+        #[case] value: &str,
+        #[case] format: &str,
+        #[case] expected: &str,
+    ) {
+        assert_eq!(expected, to_formatted_string(value, format).unwrap());
+    }
+
+    // `?` is a digit placeholder like `#`, but shows a space where a digit
+    // without value is left out. `???.???` and `0.0?` are the examples in
+    // Microsoft's "Number format codes" article; the accounting formats are the
+    // built-in ones, which show zero as a dash.
+    #[cfg(test)]
+    #[rstest::rstest]
+    #[case("0", NumberingFormat::FORMAT_ACCOUNTING_USD, "$ -")]
+    #[case("1234.5", NumberingFormat::FORMAT_ACCOUNTING_USD, "$ 1,234.50")]
+    #[case("0", NumberingFormat::FORMAT_ACCOUNTING_EUR, "€ -")]
+    #[case("0", r#"_(* #,##0.00_);_(* \(#,##0.00\);_(* "-"??_);_(@_)"#, "-")]
+    #[case("-5", r#"_(* #,##0.00_);_(* \(#,##0.00\);_(* "-"??_);_(@_)"#, "(5.00)")]
+    #[case("4.398", r"\|???.???\|", "|  4.398|")]
+    #[case("102.65", r"\|???.???\|", "|102.65 |")]
+    #[case("2.8", r"\|???.???\|", "|  2.8  |")]
+    #[case("8.9", r"0.0?\|", "8.9 |")]
+    #[case("88.99", r"0.0?\|", "88.99|")]
+    #[case("5", "$??0.00", "$  5.00")]
+    #[case("1234", "$??0.00", "$1234.00")]
+    #[case("5", r"\|?,??0\|", "|    5|")]
+    #[case("1234", "?,??0", "1,234")]
+    #[case("1234", "?,000", "1,234")]
+    #[case("1234", "#,000", "1,234")]
+    #[case("1234567", "???,", "1235")]
+    #[case("0.25", "$??0%", "$ 25%")]
+    #[case("12", r"\|???-???\|", "|   - 12|")]
+    #[case("0", r"\|??\|", "|  |")]
+    #[case("5", r#"0" ok?""#, "5 ok?")]
+    #[case("5", r"0\?", "5?")]
+    #[case("5", r#"??" km/h""#, "5 km/h")]
+    // Without a placeholder in front of the decimal point, the integer part is
+    // still shown, but not a zero.
+    #[case("1.5", ".??", "1.5")]
+    #[case("8.9", r"\|.???\|", "|8.9  |")]
+    #[case("0.5", ".??", ".5")]
+    #[case("1.5", ".00", "1.50")]
+    #[case("-12.25", ".##", "-12.25")]
+    #[case("0.125", ".0%", "12.5%")]
+    #[case("1.5", "[<10].00;0", "1.50")]
+    #[case("5", r#""No."0"#, "No.5")]
+    fn test_to_formatted_string_question_mark(
+        #[case] value: &str,
+        #[case] format: &str,
+        #[case] expected: &str,
+    ) {
+        assert_eq!(expected, to_formatted_string(value, format).unwrap());
+    }
+
+    // Text is shown with the text section of the format: the fourth section, or
+    // a last section that contains `@`. Without one, text is shown as it is.
+
+    #[rstest]
+    #[case("홍길동", r#"@" 님""#, "홍길동 님")]
+    #[case("abc", r#""<"@">""#, "<abc>")]
+    #[case("abc", r#"0;-0;0;"Text: "@"#, "Text: abc")]
+    #[case("abc", r#"#,##0;[Red]-#,##0;"-";[Blue]@"#, "abc")]
+    #[case("abc", r"0;-0;0;\(@\)", "(abc)")]
+    #[case("abc", r"0;-0;0;@_)", "abc ")]
+    #[case("abc", r#"0;"@""#, "abc")]
+    #[case("abc", "0;-0;0", "abc")]
+    #[case("abc", "0.00", "abc")]
+    #[case("abc", "@", "abc")]
+    fn test_to_formatted_string_text_section(
+        #[case] value: &str,
+        #[case] format: &str,
+        #[case] expected: &str,
+    ) {
+        assert_eq!(expected, to_formatted_string(value, format).unwrap());
+    }
+
     // expected values from Excel
-    let cases = [
-        // the condition can be met by zero or a positive value
-        ("-5", "[<100]0.0;0", "-5.0"),
-        ("-5", "[<=0]0.0;0", "-5.0"),
-        ("-5", "[<>0]0.0;0", "-5.0"),
-        ("-5", "[>-10]0.0;0", "-5.0"),
-        // only negative values can meet the condition
-        ("-5", "[<0]0.0;0", "5.0"),
-        ("-5", "[<=-5]0.0;0", "5.0"),
-        ("-5", "[=-5]0.0;0", "5.0"),
-        ("-5", "[>100]0;[<0]0.0;0.00", "5.0"),
-        ("-5", "[>100]0;[<50]0.0;0.00", "-5.0"),
-        // the second of two sections
-        ("-5", "[>=0]0.0;0", "5"),
-        ("-5", "[>-1]0.0;0", "5"),
-        ("-5", "[<>-5]0.0;0", "5"),
-        ("-5", "[>100]0.0;0", "-5"),
-        ("-5", "[=0]\"zero\";0", "-5"),
-        // the third section
-        (
-            "-2500000",
-            "[>=1000000]0.0,,\"M\";[>=1000]0.0,\"K\";#,##0",
-            "-2,500,000",
-        ),
-        // no condition
-        ("-5", "0.0;0", "5"),
-        ("-5", "0.0;(0);0.00", "(5)"),
-        // a single section is followed by `General`
-        ("150", "[>100]0.0", "150.0"),
-        ("5.25", "[>100]0.0", "5.25"),
-        ("-5.25", "[>100]0.0", "-5.25"),
-        ("-5.25", "[>0]0.0", "5.25"),
-    ];
-    for (value, format, expected) in cases {
-        assert_eq!(to_formatted_string(value, format), expected, "{format}");
+    #[rstest]
+    // the condition can be met by zero or a positive value
+    #[case("-5", "[<100]0.0;0", "-5.0")]
+    #[case("-5", "[<=0]0.0;0", "-5.0")]
+    #[case("-5", "[<>0]0.0;0", "-5.0")]
+    #[case("-5", "[>-10]0.0;0", "-5.0")]
+    // only negative values can meet the condition
+    #[case("-5", "[<0]0.0;0", "5.0")]
+    #[case("-5", "[<=-5]0.0;0", "5.0")]
+    #[case("-5", "[=-5]0.0;0", "5.0")]
+    #[case("-5", "[>100]0;[<0]0.0;0.00", "5.0")]
+    #[case("-5", "[>100]0;[<50]0.0;0.00", "-5.0")]
+    // the second of two sections
+    #[case("-5", "[>=0]0.0;0", "5")]
+    #[case("-5", "[>-1]0.0;0", "5")]
+    #[case("-5", "[<>-5]0.0;0", "5")]
+    #[case("-5", "[>100]0.0;0", "-5")]
+    #[case("-5", "[=0]\"zero\";0", "-5")]
+    // the third section
+    #[case(
+        "-2500000",
+        "[>=1000000]0.0,,\"M\";[>=1000]0.0,\"K\";#,##0",
+        "-2,500,000"
+    )]
+    // no condition
+    #[case("-5", "0.0;0", "5")]
+    #[case("-5", "0.0;(0);0.00", "(5)")]
+    // a single section is followed by `General`
+    #[case("150", "[>100]0.0", "150.0")]
+    #[case("5.25", "[>100]0.0", "5.25")]
+    #[case("-5.25", "[>100]0.0", "-5.25")]
+    #[case("-5.25", "[>0]0.0", "5.25")]
+    fn test_to_formatted_string_negative_with_condition(
+        #[case] value: &str,
+        #[case] format: &str,
+        #[case] expected: &str,
+    ) {
+        assert_eq!(
+            to_formatted_string(value, format).unwrap(),
+            expected,
+            "{format}"
+        );
     }
 }
