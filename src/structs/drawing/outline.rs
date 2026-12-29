@@ -13,6 +13,7 @@ use quick_xml::{
 use super::{
     Bevel,
     GradientFill,
+    HeadEnd,
     Miter,
     NoFill,
     PenAlignmentValues,
@@ -46,6 +47,7 @@ pub struct Outline {
     compound_line_type: StringValue,
     solid_fill:         Option<Box<SolidFill>>,
     gradient_fill:      Option<Box<GradientFill>>,
+    head_end:           Option<Box<HeadEnd>>,
     tail_end:           Option<Box<TailEnd>>,
     no_fill:            Option<NoFill>,
     bevel:              Option<Box<Bevel>>,
@@ -174,6 +176,25 @@ impl Outline {
         self
     }
 
+    /// The arrowhead at the start of the line.
+    #[inline]
+    #[must_use]
+    pub fn head_end(&self) -> Option<&HeadEnd> {
+        self.head_end.as_deref()
+    }
+
+    #[inline]
+    pub fn head_end_mut(&mut self) -> Option<&mut HeadEnd> {
+        self.head_end.as_deref_mut()
+    }
+
+    #[inline]
+    pub fn set_head_end(&mut self, value: HeadEnd) -> &mut Self {
+        self.head_end = Some(Box::new(value));
+        self
+    }
+
+    /// The arrowhead at the end of the line.
     #[inline]
     #[must_use]
     pub fn tail_end(&self) -> Option<&TailEnd> {
@@ -435,6 +456,11 @@ impl Outline {
                         obj.set_attributes(reader, e);
                         self.set_gradient_fill(obj);
                     }
+                    b"a:headEnd" => {
+                        let mut obj = HeadEnd::default();
+                        obj.set_attributes(reader, e, is_empty);
+                        self.set_head_end(obj);
+                    }
                     b"a:tailEnd" => {
                         let mut obj = TailEnd::default();
                         obj.set_attributes(reader, e, is_empty);
@@ -500,6 +526,13 @@ impl Outline {
         }
         write_start_tag(writer, "a:ln", attributes, false);
 
+        // The schema fixes the order: fill, dash, join, headEnd, tailEnd.
+
+        // a:noFill
+        if self.no_fill.is_some() {
+            NoFill::write_to(writer);
+        }
+
         // a:solidFill
         if let Some(v) = &self.solid_fill {
             v.write_to(writer);
@@ -510,19 +543,14 @@ impl Outline {
             v.write_to(writer);
         }
 
-        // a:round
-        if self.round.is_some() {
-            Round::write_to(writer);
-        }
-
-        // a:tailEnd
-        if let Some(v) = &self.tail_end {
+        // a:prstDash
+        if let Some(v) = &self.preset_dash {
             v.write_to(writer);
         }
 
-        // a:noFill
-        if self.no_fill.is_some() {
-            NoFill::write_to(writer);
+        // a:round
+        if self.round.is_some() {
+            Round::write_to(writer);
         }
 
         // a:bevel
@@ -530,16 +558,78 @@ impl Outline {
             Bevel::write_to(writer);
         }
 
-        // a:prstDash
-        if let Some(v) = &self.preset_dash {
-            v.write_to(writer);
-        }
-
         // a:miter
         if let Some(v) = &self.miter {
             v.write_to(writer);
         }
 
+        // a:headEnd
+        if let Some(v) = &self.head_end {
+            v.write_to(writer);
+        }
+
+        // a:tailEnd
+        if let Some(v) = &self.tail_end {
+            v.write_to(writer);
+        }
+
         write_end_tag(writer, "a:ln");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(xml: &str) -> Outline {
+        let mut reader = Reader::from_str(xml);
+        reader.config_mut().trim_text(true);
+        let Event::Start(e) = reader.read_event().unwrap() else {
+            panic!("expected a:ln");
+        };
+        let mut obj = Outline::default();
+        obj.set_attributes(&mut reader, &e);
+        obj
+    }
+
+    fn write(obj: &Outline) -> String {
+        let mut writer = Writer::new(Cursor::new(Vec::new()));
+        obj.write_to(&mut writer);
+        String::from_utf8(writer.into_inner().into_inner()).unwrap()
+    }
+
+    #[test]
+    fn line_ends_round_trip_in_schema_order() {
+        let xml = concat!(
+            r#"<a:ln w="9525"><a:noFill/><a:prstDash val="dash"/><a:round/>"#,
+            r#"<a:headEnd type="triangle" w="lg" len="sm"/>"#,
+            r#"<a:tailEnd type="oval"/></a:ln>"#
+        );
+        let obj = read(xml);
+        let head_end = obj.head_end().unwrap();
+        assert_eq!(head_end.get_type(), "triangle");
+        assert_eq!(head_end.width(), "lg");
+        assert_eq!(head_end.length(), "sm");
+        assert_eq!(obj.tail_end().unwrap().get_type(), "oval");
+        assert_eq!(write(&obj), xml);
+    }
+
+    #[test]
+    fn head_end_with_an_end_tag_is_read() {
+        let obj =
+            read(r#"<a:ln><a:headEnd type="arrow"></a:headEnd><a:tailEnd type="none"/></a:ln>"#);
+        assert_eq!(obj.head_end().unwrap().get_type(), "arrow");
+        assert_eq!(obj.tail_end().unwrap().get_type(), "none");
+    }
+
+    #[test]
+    fn head_end_can_be_set() {
+        let mut head_end = HeadEnd::default();
+        head_end.set_type("stealth");
+        let mut obj = Outline::default();
+        obj.set_head_end(head_end);
+        assert_eq!(write(&obj), r#"<a:ln><a:headEnd type="stealth"/></a:ln>"#);
+        obj.head_end_mut().unwrap().set_type("diamond");
+        assert_eq!(write(&obj), r#"<a:ln><a:headEnd type="diamond"/></a:ln>"#);
     }
 }

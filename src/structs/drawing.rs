@@ -3,6 +3,8 @@
 pub mod charts;
 pub mod spreadsheet;
 
+mod head_end;
+pub use self::head_end::*;
 mod transform2d;
 pub use self::transform2d::*;
 
