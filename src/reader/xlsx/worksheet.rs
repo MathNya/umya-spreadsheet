@@ -568,7 +568,13 @@ fn get_hyperlink(
         if let Some(relationship) =
             raw_relationships.and_then(|rels| rels.find_relationship_by_rid(&v))
         {
-            hyperlink.set_url(relationship.target());
+            let mut url = relationship.target().to_string();
+            // `location` is the part after `#`. Some files repeat it here.
+            let fragment = format!("#{}", hyperlink.url());
+            if !hyperlink.url().is_empty() && !url.ends_with(&fragment) {
+                url.push_str(&fragment);
+            }
+            hyperlink.set_url(url).set_location(false);
         }
     }
     Some(((col, row).into(), hyperlink))

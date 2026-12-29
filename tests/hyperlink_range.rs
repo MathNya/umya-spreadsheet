@@ -89,3 +89,40 @@ fn hyperlink_without_a_cell_reference_is_dropped() {
     assert!(cell.hyperlink().is_none());
     assert_eq!(cell.value(), "link");
 }
+
+/// The part of an external address after `#` is stored in `location`, next to
+/// the `r:id` of the address. Some files repeat it in the address (tdf#126177).
+#[test]
+fn external_hyperlink_with_a_location_stays_external() {
+    let address = "https://example.com/guide";
+    let with_fragment = "https://example.com/guide#section-2";
+    for (target, location, url) in [
+        (address, "section-2", with_fragment),
+        (with_fragment, "section-2", with_fragment),
+        (address, "", address),
+    ] {
+        let mut book = umya_spreadsheet::new_file();
+        let mut hyperlink = Hyperlink::default();
+        hyperlink.set_url(target);
+        book.sheet_mut(0)
+            .unwrap()
+            .cell_mut("A1")
+            .set_value("link")
+            .set_hyperlink(hyperlink);
+        let bytes = patch_sheet(&write(&book), |xml| {
+            xml.replace(
+                r#"<hyperlink ref="A1""#,
+                &format!(r#"<hyperlink ref="A1" location="{location}""#),
+            )
+        });
+        let saved = write(&read(bytes.clone()));
+
+        for bytes in [bytes, saved] {
+            let book = read(bytes);
+            let cell = book.sheet(0).unwrap().cell("A1").unwrap();
+            let hyperlink = cell.hyperlink().unwrap();
+            assert_eq!(hyperlink.url(), url);
+            assert!(!hyperlink.location());
+        }
+    }
+}
