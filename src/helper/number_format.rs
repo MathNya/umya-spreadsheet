@@ -1043,48 +1043,48 @@ mod tests {
         assert_eq!(expected, to_formatted_string(value, format).unwrap());
     }
 
-    #[test]
-    fn test_to_formatted_string_negative_with_condition() {
-        // expected values from Excel
-        let cases = [
-            // the condition can be met by zero or a positive value
-            ("-5", "[<100]0.0;0", "-5.0"),
-            ("-5", "[<=0]0.0;0", "-5.0"),
-            ("-5", "[<>0]0.0;0", "-5.0"),
-            ("-5", "[>-10]0.0;0", "-5.0"),
-            // only negative values can meet the condition
-            ("-5", "[<0]0.0;0", "5.0"),
-            ("-5", "[<=-5]0.0;0", "5.0"),
-            ("-5", "[=-5]0.0;0", "5.0"),
-            ("-5", "[>100]0;[<0]0.0;0.00", "5.0"),
-            ("-5", "[>100]0;[<50]0.0;0.00", "-5.0"),
-            // the second of two sections
-            ("-5", "[>=0]0.0;0", "5"),
-            ("-5", "[>-1]0.0;0", "5"),
-            ("-5", "[<>-5]0.0;0", "5"),
-            ("-5", "[>100]0.0;0", "-5"),
-            ("-5", "[=0]\"zero\";0", "-5"),
-            // the third section
-            (
-                "-2500000",
-                "[>=1000000]0.0,,\"M\";[>=1000]0.0,\"K\";#,##0",
-                "-2,500,000",
-            ),
-            // no condition
-            ("-5", "0.0;0", "5"),
-            ("-5", "0.0;(0);0.00", "(5)"),
-            // a single section is followed by `General`
-            ("150", "[>100]0.0", "150.0"),
-            ("5.25", "[>100]0.0", "5.25"),
-            ("-5.25", "[>100]0.0", "-5.25"),
-            ("-5.25", "[>0]0.0", "5.25"),
-        ];
-        for (value, format, expected) in cases {
-            assert_eq!(
-                to_formatted_string(value, format).unwrap(),
-                expected,
-                "{format}"
-            );
-        }
+    // expected values from Excel
+    #[rstest]
+    // the condition can be met by zero or a positive value
+    #[case("-5", "[<100]0.0;0", "-5.0")]
+    #[case("-5", "[<=0]0.0;0", "-5.0")]
+    #[case("-5", "[<>0]0.0;0", "-5.0")]
+    #[case("-5", "[>-10]0.0;0", "-5.0")]
+    // only negative values can meet the condition
+    #[case("-5", "[<0]0.0;0", "5.0")]
+    #[case("-5", "[<=-5]0.0;0", "5.0")]
+    #[case("-5", "[=-5]0.0;0", "5.0")]
+    #[case("-5", "[>100]0;[<0]0.0;0.00", "5.0")]
+    #[case("-5", "[>100]0;[<50]0.0;0.00", "-5.0")]
+    // the second of two sections
+    #[case("-5", "[>=0]0.0;0", "5")]
+    #[case("-5", "[>-1]0.0;0", "5")]
+    #[case("-5", "[<>-5]0.0;0", "5")]
+    #[case("-5", "[>100]0.0;0", "-5")]
+    #[case("-5", "[=0]\"zero\";0", "-5")]
+    // the third section
+    #[case(
+        "-2500000",
+        "[>=1000000]0.0,,\"M\";[>=1000]0.0,\"K\";#,##0",
+        "-2,500,000"
+    )]
+    // no condition
+    #[case("-5", "0.0;0", "5")]
+    #[case("-5", "0.0;(0);0.00", "(5)")]
+    // a single section is followed by `General`
+    #[case("150", "[>100]0.0", "150.0")]
+    #[case("5.25", "[>100]0.0", "5.25")]
+    #[case("-5.25", "[>100]0.0", "-5.25")]
+    #[case("-5.25", "[>0]0.0", "5.25")]
+    fn test_to_formatted_string_negative_with_condition(
+        #[case] value: &str,
+        #[case] format: &str,
+        #[case] expected: &str,
+    ) {
+        assert_eq!(
+            to_formatted_string(value, format).unwrap(),
+            expected,
+            "{format}"
+        );
     }
 }
