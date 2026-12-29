@@ -44,28 +44,59 @@ prop_compose! {
     }
 }
 
+fn arbitrary_formula() -> impl Strategy<Value = String> {
+    prop_oneof!["-?[0-9]{1,6}", "[A-D][1-9][0-9]?",]
+}
+
+fn arbitrary_validation_expression() -> impl Strategy<Value = DataValidationExpression> {
+    use DataValidationExpression as E;
+
+    prop_oneof![
+        (arbitrary_formula(), arbitrary_formula()).prop_map(|(a, b)| E::Between(a, b)),
+        arbitrary_formula().prop_map(E::Equal),
+        arbitrary_formula().prop_map(E::GreaterThan),
+        arbitrary_formula().prop_map(E::GreaterThanOrEqual),
+        arbitrary_formula().prop_map(E::LessThan),
+        arbitrary_formula().prop_map(E::LessThanOrEqual),
+        (arbitrary_formula(), arbitrary_formula()).prop_map(|(a, b)| E::NotBetween(a, b)),
+        arbitrary_formula().prop_map(E::NotEqual),
+    ]
+}
+
+fn arbitrary_list_or_range() -> impl Strategy<Value = DataValidationListOrRange> {
+    use DataValidationListOrRange as L;
+
+    let item = prop_oneof![
+        Just(String::new()),
+        "[a-zA-Z0-9&<>]{1,8}( [a-zA-Z0-9&<>]{1,8}){0,2}",
+    ];
+
+    prop_oneof![
+        prop::collection::vec(item, 1..5).prop_map(L::List),
+        ("[A-D]", 1u32..100, 0u32..10).prop_map(|(column, start, length)| {
+            L::Range(format!("${column}${start}:${column}${}", start + length,))
+        }),
+    ]
+}
+
+fn arbitrary_validation_type() -> impl Strategy<Value = DataValidationType> {
+    use DataValidationType as V;
+
+    prop_oneof![
+        Just(V::None),
+        arbitrary_formula().prop_map(V::Custom),
+        arbitrary_validation_expression().prop_map(V::Date),
+        arbitrary_validation_expression().prop_map(V::Decimal),
+        arbitrary_list_or_range().prop_map(V::List),
+        arbitrary_validation_expression().prop_map(V::TextLength),
+        arbitrary_validation_expression().prop_map(V::Time),
+        arbitrary_validation_expression().prop_map(V::Whole),
+    ]
+}
+
 prop_compose! {
     fn arbitrary_validation()(
-        validation_type in prop::option::of(prop::sample::select(vec![
-            DataValidationValues::Custom,
-            DataValidationValues::Date,
-            DataValidationValues::Decimal,
-            DataValidationValues::List,
-            DataValidationValues::None,
-            DataValidationValues::TextLength,
-            DataValidationValues::Time,
-            DataValidationValues::Whole,
-        ])),
-        operator in prop::option::of(prop::sample::select(vec![
-            DataValidationOperatorValues::Between,
-            DataValidationOperatorValues::Equal,
-            DataValidationOperatorValues::GreaterThan,
-            DataValidationOperatorValues::GreaterThanOrEqual,
-            DataValidationOperatorValues::LessThan,
-            DataValidationOperatorValues::LessThanOrEqual,
-            DataValidationOperatorValues::NotBetween,
-            DataValidationOperatorValues::NotEqual,
-        ])),
+        validation_type in arbitrary_validation_type(),
         error_style in prop::option::of(prop::sample::select(vec![
             DataValidationErrorStyleValues::Information,
             DataValidationErrorStyleValues::Stop,
@@ -82,17 +113,9 @@ prop_compose! {
             prop::option::of("[a-zA-Z0-9 &<>]{0,64}"),
         ),
         ranges in prop::collection::vec(("[A-D]", 1u32..33, 0u32..8), 1..4),
-        // TODO(qrilka): create proper generators for formulas, here we just stringify integers
-        formula1 in prop::option::of(0u32..101),
-        formula2 in prop::option::of(101u32..201),
     ) -> DataValidation {
         let mut validation = DataValidation::default();
-        if let Some(validation_type) = validation_type {
-            validation.set_type(validation_type);
-        }
-        if let Some(operator) = operator {
-            validation.set_operator(operator);
-        }
+        validation.set_type(validation_type);
         if let Some(error_style) = error_style {
             validation.set_error_style(error_style);
         }
@@ -126,12 +149,6 @@ prop_compose! {
                 .collect::<Vec<_>>()
                 .join(" "),
         );
-        if let Some(formula1) = formula1 {
-            validation.set_formula1(formula1.to_string());
-        }
-        if let Some(formula2) = formula2 {
-            validation.set_formula2(formula2.to_string());
-        }
         validation
     }
 }
@@ -327,7 +344,6 @@ impl CheckEq for DataValidations {
 impl CheckEq for DataValidation {
     fn check_eq(&self, actual: &Self, path: &str) -> TestCaseResult {
         prop_assert_eq!(self.get_type(), actual.get_type(), "{}.type", path);
-        prop_assert_eq!(self.operator(), actual.operator(), "{}.operator", path);
         prop_assert_eq!(
             self.allow_blank(),
             actual.allow_blank(),
@@ -383,8 +399,6 @@ impl CheckEq for DataValidation {
             "{}.sequence_of_references",
             path
         );
-        prop_assert_eq!(self.formula1(), actual.formula1(), "{}.formula1", path);
-        prop_assert_eq!(self.formula2(), actual.formula2(), "{}.formula2", path);
         Ok(())
     }
 }
