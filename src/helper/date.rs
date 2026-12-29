@@ -709,9 +709,9 @@ mod tests {
     #[case(200.0, "1900-07-18 00:00:00")]
     #[case(44197.5, "2021-01-01 12:00:00")]
     #[case(42735.5, "2016-12-31 12:00:00")]
-    #[cfg(feature = "chrono")]
+    #[cfg(all(feature = "jiff", feature = "chrono"))]
     fn excel_to_date_time(#[case] excel_timestamp: f64, #[case] expected: &str) {
-        let actual = excel_to_date_time_jiff(excel_timestamp);
+        let actual = excel_to_date_time_jiff(excel_timestamp).unwrap();
         assert_eq!(
             expected,
             actual.strftime("%F %T").to_string(),
