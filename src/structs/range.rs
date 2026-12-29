@@ -252,17 +252,29 @@ impl AdjustmentCoordinate for Range {
         root_row_num: u32,
         offset_row_num: u32,
     ) {
-        if let Some(v) = &mut self.start_col {
-            v.adjustment_remove_value(root_col_num, offset_col_num);
+        if let Some(start) = &mut self.start_col {
+            let (new_start, new_end) = clip_deleted_axis(
+                start.num(),
+                self.end_col.as_ref().map(ColumnReference::num),
+                root_col_num,
+                offset_col_num,
+            );
+            start.set_num(new_start);
+            if let (Some(end), Some(new_end)) = (&mut self.end_col, new_end) {
+                end.set_num(new_end);
+            }
         }
-        if let Some(v) = &mut self.start_row {
-            v.adjustment_remove_value(root_row_num, offset_row_num);
-        }
-        if let Some(v) = &mut self.end_col {
-            v.adjustment_remove_value(root_col_num, offset_col_num);
-        }
-        if let Some(v) = &mut self.end_row {
-            v.adjustment_remove_value(root_row_num, offset_row_num);
+        if let Some(start) = &mut self.start_row {
+            let (new_start, new_end) = clip_deleted_axis(
+                start.num(),
+                self.end_row.as_ref().map(RowReference::num),
+                root_row_num,
+                offset_row_num,
+            );
+            start.set_num(new_start);
+            if let (Some(end), Some(new_end)) = (&mut self.end_row, new_end) {
+                end.set_num(new_end);
+            }
         }
     }
 
@@ -274,22 +286,53 @@ impl AdjustmentCoordinate for Range {
         root_row_num: u32,
         offset_row_num: u32,
     ) -> bool {
-        let start_col_result = match &self.start_col {
-            Some(v) => v.is_remove_value(root_col_num, offset_col_num),
-            None => false,
-        };
-        let start_row_result = match &self.start_row {
-            Some(v) => v.is_remove_value(root_row_num, offset_row_num),
-            None => false,
-        };
-        let end_col_result = match &self.end_col {
-            Some(v) => v.is_remove_value(root_col_num, offset_col_num),
-            None => false,
-        };
-        let end_row_result = match &self.end_row {
-            Some(v) => v.is_remove_value(root_row_num, offset_row_num),
-            None => false,
-        };
-        start_col_result && start_row_result && end_col_result && end_row_result
+        // Deleting every column OR every row of the range removes it. A
+        // missing end represents a single coordinate; a wholly absent axis
+        // (e.g. the row in A:C) represents the entire axis.
+        self.start_col.as_ref().is_some_and(|start| {
+            start.is_remove_value(root_col_num, offset_col_num)
+                && self
+                    .end_col
+                    .as_ref()
+                    .unwrap_or(start)
+                    .is_remove_value(root_col_num, offset_col_num)
+        }) || self.start_row.as_ref().is_some_and(|start| {
+            start.is_remove_value(root_row_num, offset_row_num)
+                && self
+                    .end_row
+                    .as_ref()
+                    .unwrap_or(start)
+                    .is_remove_value(root_row_num, offset_row_num)
+        })
+    }
+}
+
+/// Shift the surviving bounds of one axis after deletion. A bound within the
+/// deleted interval must be clipped, not shifted by the entire removal count.
+fn clip_deleted_axis(start: u32, end: Option<u32>, root: u32, offset: u32) -> (u32, Option<u32>) {
+    if root == 0 || offset == 0 {
+        return (start, end);
+    }
+
+    let shift = |num: u32, is_lower_bound: bool| {
+        if num < root {
+            num
+        } else if num - root >= offset {
+            num - offset
+        } else if is_lower_bound {
+            // The first surviving coordinate to the right/below the deletion
+            // moves to its starting position.
+            root
+        } else {
+            // The last surviving coordinate to the left/above the deletion
+            // keeps its position. Whole-range deletions are handled by the
+            // caller, so this value is positive for surviving ranges.
+            root.saturating_sub(1).max(1)
+        }
+    };
+    match end {
+        Some(end) if end < start => (shift(start, false), Some(shift(end, true))),
+        Some(end) => (shift(start, true), Some(shift(end, false))),
+        None => (shift(start, true), None),
     }
 }
