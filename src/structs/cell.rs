@@ -613,20 +613,13 @@ impl Cell {
                         obj.set_attributes(reader, e, false, &cell_reference, formula_shared_list)?;
                         self.cell_value.set_formula_obj(obj);
                     }
-                    b"t" => {
-                        if let Some(Ok(attribute)) = e.attributes().next()
-                            && attribute.key.into_inner() == b"xml:space"
-                            && attribute.value.as_ref() == b"preserve"
-                        {
-                            reader.config_mut().trim_text(false);
-                        }
-                        let mut buf = Vec::new();
-                        let text = crate::helper::utils::unescape_xml_text(
-                            &reader.read_text_into(e.name(), &mut buf).unwrap(),
-                        )
-                        .context("failed to unescape `t`")?;
-                        self.set_value_string_crate(text);
-                        reader.config_mut().trim_text(true);
+                    // An inline string has the same content as a shared one:
+                    // plain text or rich text runs, and phonetic text beside
+                    // them.
+                    b"is" => {
+                        let mut obj = SharedStringItem::default();
+                        obj.set_attributes(reader, e)?;
+                        self.cell_value.set_inline_string_item(&obj);
                     }
                     b"v" => {
                         let mut buf = Vec::new();

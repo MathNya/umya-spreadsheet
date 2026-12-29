@@ -362,6 +362,18 @@ impl CellValue {
         self
     }
 
+    /// Sets the value of an inline string, and leaves the formula alone.
+    #[inline]
+    pub(crate) fn set_inline_string_item(&mut self, value: &SharedStringItem) -> &mut Self {
+        if let Some(v) = value.text() {
+            self.set_value_string_crate(v.value());
+        }
+        if let Some(v) = value.rich_text() {
+            self.raw_value = CellRawValue::RichText(v.clone());
+        }
+        self
+    }
+
     /// xlsx can't store NaN or infinity as a number, so they become `#NUM!`
     /// like the result of an invalid calculation in Excel.
     #[inline]

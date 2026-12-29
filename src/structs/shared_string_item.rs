@@ -130,8 +130,10 @@ impl SharedStringItem {
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,
-        _e: &BytesStart,
+        e: &BytesStart,
     ) -> crate::Result<()> {
+        // `si` for a shared string, `is` for an inline one.
+        let tag = e.name();
         let mut vec_text_element: Vec<TextElement> = Vec::new();
 
         xml_read_loop!(
@@ -155,7 +157,7 @@ impl SharedStringItem {
                 }
             },
             Event::End(ref e) => {
-                if e.name().into_inner() == b"si" {
+                if e.name() == tag {
                     if !vec_text_element.is_empty() {
                         let mut obj = RichText::default();
                         obj.set_rich_text_elements(vec_text_element);
@@ -164,7 +166,7 @@ impl SharedStringItem {
                     return Ok(());
                 }
             },
-            Event::Eof => panic!("Error: Could not find {} end element", "si")
+            Event::Eof => panic!("Error: Could not find {} end element", "si or is")
         );
     }
 
