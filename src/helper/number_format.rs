@@ -1080,6 +1080,53 @@ fn test_to_formatted_string_optional_digits(
     assert_eq!(expected, to_formatted_string(value, format));
 }
 
+// `?` is a digit placeholder like `#`, but shows a space where a digit without
+// value is left out. `???.???` and `0.0?` are the examples in Microsoft's
+// "Number format codes" article; the accounting formats are the built-in ones,
+// which show zero as a dash.
+#[cfg(test)]
+#[rstest::rstest]
+#[case("0", NumberingFormat::FORMAT_ACCOUNTING_USD, "$ -")]
+#[case("1234.5", NumberingFormat::FORMAT_ACCOUNTING_USD, "$ 1,234.50")]
+#[case("0", NumberingFormat::FORMAT_ACCOUNTING_EUR, "€ -")]
+#[case("0", r#"_(* #,##0.00_);_(* \(#,##0.00\);_(* "-"??_);_(@_)"#, "-")]
+#[case("-5", r#"_(* #,##0.00_);_(* \(#,##0.00\);_(* "-"??_);_(@_)"#, "(5.00)")]
+#[case("4.398", r"\|???.???\|", "|  4.398|")]
+#[case("102.65", r"\|???.???\|", "|102.65 |")]
+#[case("2.8", r"\|???.???\|", "|  2.8  |")]
+#[case("8.9", r"0.0?\|", "8.9 |")]
+#[case("88.99", r"0.0?\|", "88.99|")]
+#[case("5", "$??0.00", "$  5.00")]
+#[case("1234", "$??0.00", "$1234.00")]
+#[case("5", r"\|?,??0\|", "|    5|")]
+#[case("1234", "?,??0", "1,234")]
+#[case("1234", "?,000", "1,234")]
+#[case("1234", "#,000", "1,234")]
+#[case("1234567", "???,", "1235")]
+#[case("0.25", "$??0%", "$ 25%")]
+#[case("12", r"\|???-???\|", "|   - 12|")]
+#[case("0", r"\|??\|", "|  |")]
+#[case("5", r#"0" ok?""#, "5 ok?")]
+#[case("5", r"0\?", "5?")]
+#[case("5", r#"??" km/h""#, "5 km/h")]
+// Without a placeholder in front of the decimal point, the integer part is
+// still shown, but not a zero.
+#[case("1.5", ".??", "1.5")]
+#[case("8.9", r"\|.???\|", "|8.9  |")]
+#[case("0.5", ".??", ".5")]
+#[case("1.5", ".00", "1.50")]
+#[case("-12.25", ".##", "-12.25")]
+#[case("0.125", ".0%", "12.5%")]
+#[case("1.5", "[<10].00;0", "1.50")]
+#[case("5", r#""No."0"#, "No.5")]
+fn test_to_formatted_string_question_mark(
+    #[case] value: &str,
+    #[case] format: &str,
+    #[case] expected: &str,
+) {
+    assert_eq!(expected, to_formatted_string(value, format));
+}
+
 // Text is shown with the text section of the format: the fourth section, or a
 // last section that contains `@`. Without one, text is shown as it is.
 #[cfg(test)]
