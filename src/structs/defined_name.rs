@@ -87,7 +87,7 @@ impl DefinedName {
 
     pub fn add_address<S: Into<String>>(&mut self, value: S) -> &mut Self {
         let mut obj = Address::default();
-        obj.set_address(value.into().replace("''", "'"));
+        obj.set_address(value);
         self.address.push(obj);
         self
     }
