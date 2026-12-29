@@ -1213,30 +1213,24 @@ fn test_to_formatted_string_negative_with_condition() {
     }
 }
 
-#[test]
-fn test_to_formatted_string_second_fraction() {
-    // expected values from Excel
-    let cases = [
-        ("40000.6543", "mm:ss.0", "42:11.5"),
-        ("40000.6543", "h:mm:ss.000", "15:42:11.520"),
-        ("40000.6543", "ss.00\" s\"", "11.52 s"),
-        ("40000.6543", "h:mm:ss.00 AM/PM", "3:42:11.52 PM"),
-        ("40000.6543", "[ss].00", "3456056531.52"),
-        ("40000.6543", "h:mm:ss", "15:42:12"),
-        ("45000.0000005", "mm:ss.00", "00:00.04"),
-        ("45000.0000005", "mm:ss.0", "00:00.0"),
-        (
-            "45000.9999999",
-            "yyyy-mm-dd hh:mm:ss.000",
-            "2023-03-15 23:59:59.991",
-        ),
-        (
-            "45000.9999999",
-            "yyyy-mm-dd hh:mm:ss.0",
-            "2023-03-16 00:00:00.0",
-        ),
-    ];
-    for (value, format, expected) in cases {
-        assert_eq!(to_formatted_string(value, format), expected, "{format}");
-    }
+// A point and zeros after the seconds show the fraction. Expected values are
+// from Excel.
+#[cfg(test)]
+#[rstest::rstest]
+#[case("40000.6543", "mm:ss.0", "42:11.5")]
+#[case("40000.6543", "h:mm:ss.000", "15:42:11.520")]
+#[case("40000.6543", "ss.00\" s\"", "11.52 s")]
+#[case("40000.6543", "h:mm:ss.00 AM/PM", "3:42:11.52 PM")]
+#[case("40000.6543", "[ss].00", "3456056531.52")]
+#[case("40000.6543", "h:mm:ss", "15:42:12")]
+#[case("45000.0000005", "mm:ss.00", "00:00.04")]
+#[case("45000.0000005", "mm:ss.0", "00:00.0")]
+#[case("45000.9999999", "yyyy-mm-dd hh:mm:ss.000", "2023-03-15 23:59:59.991")]
+#[case("45000.9999999", "yyyy-mm-dd hh:mm:ss.0", "2023-03-16 00:00:00.0")]
+fn test_to_formatted_string_second_fraction(
+    #[case] value: &str,
+    #[case] format: &str,
+    #[case] expected: &str,
+) {
+    assert_eq!(expected, to_formatted_string(value, format));
 }
