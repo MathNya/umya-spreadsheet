@@ -42,16 +42,7 @@ pub fn write_writer<W: io::Seek + io::Write>(
             if option.do_trim() {
                 value = value.trim().to_string();
             }
-            // wrap_with_char.
-            if option.wrap_with_char() != "" {
-                value = format!(
-                    "{}{}{}",
-                    option.wrap_with_char(),
-                    value,
-                    option.wrap_with_char()
-                );
-            }
-            row_vec.push(value);
+            row_vec.push(quote_field(value, option.wrap_with_char()));
         }
         write!(data, "{}", row_vec.join(",")).unwrap();
         write!(data, "\r\n").unwrap();
@@ -74,6 +65,20 @@ pub fn write_writer<W: io::Seek + io::Write>(
     // output.
     writer.write_all(&data_bytes).unwrap();
     Ok(())
+}
+
+/// Wrap a field in `wrap_with_char`, or, without one, in `"` if it contains a
+/// comma, a quote or a line break. The wrapping character inside the field is
+/// doubled, so that it does not end the field.
+fn quote_field(value: String, wrap_with_char: &str) -> String {
+    let quote = if !wrap_with_char.is_empty() {
+        wrap_with_char
+    } else if value.contains([',', '"', '\r', '\n']) {
+        "\""
+    } else {
+        return value;
+    };
+    format!("{quote}{}{quote}", value.replace(quote, &quote.repeat(2)))
 }
 
 /// write spreadsheet file.
