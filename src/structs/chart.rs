@@ -180,7 +180,7 @@ impl Chart {
         let plot_area = self.plot_area_mut();
         match plot_area.value_axis_mut().len() {
             1 => {
-                if let Some(v) = plot_area.value_axis_mut().get_mut(0) {
+                if let Some(v) = plot_area.value_axis_mut().first_mut() {
                     v.set_title(title);
                 }
             }
@@ -199,12 +199,12 @@ impl Chart {
         let plot_area = self.plot_area_mut();
         match plot_area.value_axis_mut().len() {
             1 => {
-                if let Some(v) = plot_area.category_axis_mut().get_mut(0) {
+                if let Some(v) = plot_area.category_axis_mut().first_mut() {
                     v.set_title(title);
                 }
             }
             2 => {
-                if let Some(v) = plot_area.value_axis_mut().get_mut(0) {
+                if let Some(v) = plot_area.value_axis_mut().first_mut() {
                     v.set_title(title);
                 }
             }
