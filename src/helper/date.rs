@@ -189,6 +189,12 @@ pub fn excel_to_date_time_parts(excel_timestamp: f64) -> (jiff::civil::Date, i64
 /// - Since 1900-02-29 is not a valid date this function returns 1900-03-01 in
 ///   that case.
 ///
+/// # Error
+///
+/// This returns an error when the input causes the number of days since the
+/// `base_date` to be outside of the supported range for `jiff` spans. See
+/// [`jiff::Span::days`] for relevant bounds.
+///
 /// # Example
 ///
 /// ```rust
@@ -201,32 +207,20 @@ pub fn excel_to_date_time_parts(excel_timestamp: f64) -> (jiff::civil::Date, i64
 /// assert_eq!(date_time.hour(), 12);
 /// assert_eq!(date_time.minute(), 0);
 /// ```
-#[must_use]
 #[cfg(feature = "jiff")]
-pub fn excel_to_date_time_jiff(excel_timestamp: f64) -> jiff::civil::DateTime {
-    // TODO (c-git): This expect has been checked awaiting response to decide on
-    // direction to proceed https://github.com/MathNya/umya-spreadsheet/issues/271#issuecomment-7218102351
-    excel_to_date_time_jiff_checked(excel_timestamp).expect("input was out of supported range")
-}
-
-/// This is the fallible version of [`excel_to_date_time_jiff`]. See
-/// documentation on that function.
-///
-/// # Error
-///
-/// This returns an error when the input causes the number of days since the
-/// `base_date` to be outside of the supported range for `jiff` spans. See
-/// [`jiff::Span::days`] for relevant bounds.
-#[cfg(feature = "jiff")]
-pub fn excel_to_date_time_jiff_checked(
-    excel_timestamp: f64,
-) -> Result<jiff::civil::DateTime, jiff::Error> {
-    // TODO (c-git): Change to use the library result type
+pub fn excel_to_date_time_jiff(excel_timestamp: f64) -> crate::Result<jiff::civil::DateTime> {
+    // Use statement put here as this code is conditional to avoid an unused
+    // global import when the feature is not enabled
+    use crate::XlsxErrorContext as _;
     let (base_date, days, time) = excel_to_date_time_parts(excel_timestamp);
     let seconds: i64 = cast((time * (24.0 * 60.0 * 60.0)).round())
         .expect("this cast should never fail because `time` should be a value between 0 and 1");
 
-    Ok(base_date.at(0, 0, 0, 0) + jiff::Span::new().try_days(days)?.seconds(seconds))
+    Ok(base_date.at(0, 0, 0, 0)
+        + jiff::Span::new()
+            .try_days(days)
+            .context("days out of supported range")?
+            .seconds(seconds))
 }
 
 /// Converts an Excel timestamp to a [`jiff::civil::DateTime`] object with
@@ -733,8 +727,8 @@ mod tests {
     }
 
     #[test]
-    fn excel_to_date_time_checked() {
-        let actual = excel_to_date_time_jiff_checked(123_456_789.0);
+    fn excel_to_date_time_fails() {
+        let actual = excel_to_date_time_jiff(123_456_789.0);
         assert!(
             actual.is_err(),
             "Value is out of range of jiff::Span days and should be rejected"
