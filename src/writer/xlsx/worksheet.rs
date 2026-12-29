@@ -12,13 +12,10 @@ use quick_xml::{
     },
 };
 
-use super::{
-    XlsxError,
-    driver::{
-        write_end_tag,
-        write_new_line,
-        write_start_tag,
-    },
+use super::driver::{
+    write_end_tag,
+    write_new_line,
+    write_start_tag,
 };
 use crate::{
     Row,
@@ -64,7 +61,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
     has_macros: bool,
     has_sheet_metadata: bool,
     writer_mng: &mut WriterManager<W>,
-) -> Result<(), XlsxError> {
+) -> crate::Result<()> {
     let mut writer = Writer::new(io::Cursor::new(Vec::new()));
 
     write_worksheet_header(&mut writer);
@@ -76,7 +73,7 @@ pub(crate) fn write<W: io::Seek + io::Write>(
         shared_string_table,
         stylesheet,
         has_sheet_metadata,
-    );
+    )?;
     write_worksheet_features(&mut writer, worksheet, stylesheet);
     write_worksheet_extensions(&mut writer, worksheet);
 
@@ -196,10 +193,10 @@ fn write_columns_and_rows(
     shared_string_table: &RwLock<SharedStringTable>,
     stylesheet: &mut Stylesheet,
     has_sheet_metadata: bool,
-) {
+) -> crate::Result<()> {
     let mut column_dimensions = worksheet.column_dimensions_crate().clone();
     column_dimensions
-        .calculation_auto_width(worksheet.cells_crate(), worksheet.merge_cells_crate());
+        .calculation_auto_width(worksheet.cells_crate(), worksheet.merge_cells_crate())?;
     column_dimensions.write_to(writer, stylesheet);
 
     write_sheet_data(
@@ -209,6 +206,7 @@ fn write_columns_and_rows(
         stylesheet,
         has_sheet_metadata,
     );
+    Ok(())
 }
 
 /// Writes the sheet data section containing rows and cells.

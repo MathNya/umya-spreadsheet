@@ -553,11 +553,15 @@ impl Cells {
     }
 
     #[inline]
-    #[must_use]
-    pub fn formatted_value_by_column_and_row(&self, col_num: u32, row_num: u32) -> String {
+    #[must_use = "this function does not mutate in-place; use the value inside the result"]
+    pub fn formatted_value_by_column_and_row(
+        &self,
+        col_num: u32,
+        row_num: u32,
+    ) -> crate::Result<String> {
         match self.get((col_num, row_num)) {
             Some(v) => v.formatted_value(),
-            None => String::new(),
+            None => Ok(String::new()),
         }
     }
 
@@ -566,6 +570,7 @@ impl Cells {
     #[deprecated(since = "3.0.0", note = "Use formatted_value_by_column_and_row()")]
     pub fn get_formatted_value_by_column_and_row(&self, col_num: &u32, row_num: &u32) -> String {
         self.formatted_value_by_column_and_row(*col_num, *row_num)
+            .expect("failed to get formatted value by column and row")
     }
 
     pub(crate) fn rebuild_map_and_indices(&mut self) {

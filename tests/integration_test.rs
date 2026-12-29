@@ -356,37 +356,73 @@ fn read_and_write_method(book: &mut Workbook) {
     let b5_value = book.sheet(0).unwrap().value("B5");
     assert_eq!(" ", b5_value);
 
-    assert_eq!("1.0000", book.sheet(0).unwrap().formatted_value((2, 20)));
-    assert_eq!("$3,333.0000", book.sheet(0).unwrap().formatted_value("B21"));
-    assert_eq!("$ 333.00", book.sheet(0).unwrap().formatted_value("B22"));
-    assert_eq!("2020年3月", book.sheet(0).unwrap().formatted_value("B23"));
-    assert_eq!("2:33 PM", book.sheet(0).unwrap().formatted_value("B24"));
-    assert_eq!("5.00%", book.sheet(0).unwrap().formatted_value("B25"));
-    assert_eq!("1/2", book.sheet(0).unwrap().formatted_value("B26"));
+    assert_eq!(
+        "1.0000",
+        book.sheet(0).unwrap().formatted_value((2, 20)).unwrap()
+    );
+    assert_eq!(
+        "$3,333.0000",
+        book.sheet(0).unwrap().formatted_value("B21").unwrap()
+    );
+    assert_eq!(
+        "$ 333.00",
+        book.sheet(0).unwrap().formatted_value("B22").unwrap()
+    );
+    assert_eq!(
+        "2020年3月",
+        book.sheet(0).unwrap().formatted_value("B23").unwrap()
+    );
+    assert_eq!(
+        "2:33 PM",
+        book.sheet(0).unwrap().formatted_value("B24").unwrap()
+    );
+    assert_eq!(
+        "5.00%",
+        book.sheet(0).unwrap().formatted_value("B25").unwrap()
+    );
+    assert_eq!(
+        "1/2",
+        book.sheet(0).unwrap().formatted_value("B26").unwrap()
+    );
 
     assert_eq!(
         "12/15/2020 14:01",
-        book.sheet(0).unwrap().formatted_value("B27")
+        book.sheet(0).unwrap().formatted_value("B27").unwrap()
     );
 
-    assert_eq!("444", book.sheet(0).unwrap().formatted_value("B28"));
-    assert_eq!("14-Dec-20", book.sheet(0).unwrap().formatted_value("B29"));
+    assert_eq!(
+        "444",
+        book.sheet(0).unwrap().formatted_value("B28").unwrap()
+    );
+    assert_eq!(
+        "14-Dec-20",
+        book.sheet(0).unwrap().formatted_value("B29").unwrap()
+    );
     assert_eq!(
         "2020年10月1日",
-        book.sheet(0).unwrap().formatted_value("B30")
+        book.sheet(0).unwrap().formatted_value("B30").unwrap()
     );
-    assert_eq!("1.2345", book.sheet(0).unwrap().formatted_value("B31"));
-    assert_eq!("1.2", book.sheet(0).unwrap().formatted_value("B32"));
+    assert_eq!(
+        "1.2345",
+        book.sheet(0).unwrap().formatted_value("B31").unwrap()
+    );
+    assert_eq!(
+        "1.2",
+        book.sheet(0).unwrap().formatted_value("B32").unwrap()
+    );
     assert_eq!(
         "12,345,675,544.00",
-        book.sheet(0).unwrap().formatted_value("B33")
+        book.sheet(0).unwrap().formatted_value("B33").unwrap()
     );
-    assert_eq!("1.235", book.sheet(0).unwrap().formatted_value("B34"));
-    assert_eq!("1", book.sheet(0).unwrap().formatted_value("B35"));
-    assert_eq!("", book.sheet(0).unwrap().formatted_value("B36"));
+    assert_eq!(
+        "1.235",
+        book.sheet(0).unwrap().formatted_value("B34").unwrap()
+    );
+    assert_eq!("1", book.sheet(0).unwrap().formatted_value("B35").unwrap());
+    assert_eq!("", book.sheet(0).unwrap().formatted_value("B36").unwrap());
     assert_eq!(
         "123456789012345678",
-        book.sheet(0).unwrap().formatted_value("B37")
+        book.sheet(0).unwrap().formatted_value("B37").unwrap()
     );
 
     let _unused = book
@@ -405,7 +441,8 @@ fn read_and_write_method(book: &mut Workbook) {
     let value = book
         .sheet_by_name_mut("Sheet1")
         .unwrap()
-        .formatted_value("A1");
+        .formatted_value("A1")
+        .unwrap();
     assert_eq!("49,046,881.12", &value);
 
     let fg = Color::default().set_argb(Color::COLOR_BLACK).to_owned();
@@ -1547,7 +1584,7 @@ fn issue_172() {
     sheet.cell_mut("A1").set_value_number(value);
     sheet.style_mut("A1").set_numbering_format(numbering_format);
 
-    let result = sheet.formatted_value("A1");
+    let result = sheet.formatted_value("A1").unwrap();
     assert_eq!("03-Feb-24", result);
 }
 
@@ -2003,7 +2040,7 @@ fn issue_224() {
     num.set_format_code("[<1]0;0");
     sheet.cell_mut("A1").style_mut().set_numbering_format(num);
     sheet.cell_mut("A1").set_value_number(1.3);
-    assert_eq!("1", sheet.formatted_value("A1"));
+    assert_eq!("1", sheet.formatted_value("A1").unwrap());
 }
 
 #[test]

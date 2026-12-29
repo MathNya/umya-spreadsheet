@@ -204,7 +204,7 @@ impl Worksheet {
     /// let value = worksheet.formatted_value((1, 1));
     /// ```
     #[inline]
-    pub fn formatted_value<T>(&self, coordinate: T) -> String
+    pub fn formatted_value<T>(&self, coordinate: T) -> crate::Result<String>
     where
         T: Into<CellCoordinates>,
     {
@@ -219,6 +219,7 @@ impl Worksheet {
         T: Into<CellCoordinates>,
     {
         self.formatted_value(coordinate)
+            .expect("failed to get formatted value")
     }
 
     // ************************
@@ -1079,12 +1080,12 @@ impl Worksheet {
 
     /// Calculation Auto Width.
     #[inline]
-    pub fn calculation_auto_width(&mut self) -> &mut Self {
+    pub fn calculation_auto_width(&mut self) -> crate::Result<&mut Self> {
         let cells = self.cells_crate().clone();
         let merge_cells = self.merge_cells_crate().clone();
         self.column_dimensions_crate_mut()
-            .calculation_auto_width(&cells, &merge_cells);
-        self
+            .calculation_auto_width(&cells, &merge_cells)?;
+        Ok(self)
     }
 
     /// Get Column Dimension.

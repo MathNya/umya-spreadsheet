@@ -54,7 +54,7 @@ const DATE_FORMAT_REPLACEMENTS_24: &[(&str, &str)] = &[("hh", "%H"), ("h", "%-H"
 const DATE_FORMAT_REPLACEMENTS_12: &[(&str, &str)] = &[("hh", "%I"), ("h", "%-I")];
 
 #[cfg(feature = "jiff")]
-pub(crate) fn format_as_date(value: f64, format: &str) -> Cow<'_, str> {
+pub(crate) fn format_as_date(value: f64, format: &str) -> crate::Result<Cow<'_, str>> {
     let format = Cow::Borrowed(format);
 
     // strip off first part containing e.g. [$-F800] or [$USD-409]
@@ -64,7 +64,7 @@ pub(crate) fn format_as_date(value: f64, format: &str) -> Cow<'_, str> {
     let re = compile_regex!(r"^(\[[0-9A-Za-z]*\])*(\[\$[A-Z]*-[0-9A-F]*\])");
     let format = re.replace_all(&format, r"");
 
-    let date_obj = excel_to_date_time_jiff(value);
+    let date_obj = excel_to_date_time_jiff(value)?;
     let month_letter: String = date_obj
         .strftime("%B")
         .to_string()
@@ -129,7 +129,7 @@ pub(crate) fn format_as_date(value: f64, format: &str) -> Cow<'_, str> {
         caps_string.to_lowercase()
     });
 
-    Cow::Owned(date_obj.strftime(format.as_bytes()).to_string())
+    Ok(Cow::Owned(date_obj.strftime(format.as_bytes()).to_string()))
 }
 
 /// Replace each elapsed-time code of `block` (`[h]`, `[hh]`, `[m]`, `[mm]`,
