@@ -6,8 +6,8 @@ use crate::{
         },
         coordinate::{
             adjustment_insert_coordinate,
-            adjustment_remove_coordinate,
             index_from_coordinate,
+            is_remove_coordinate,
             string_from_column_index,
         },
         range::{
@@ -16,7 +16,10 @@ use crate::{
         },
         utils::compile_regex,
     },
-    structs::StringValue,
+    structs::{
+        StringValue,
+        clip_deleted_axis,
+    },
 };
 
 /// PARTLY BASED ON: */
@@ -1007,6 +1010,55 @@ fn shift_coordinate(coordinate: &str, shift: impl Fn(u32, bool) -> u32) -> Strin
     new_coordinate
 }
 
+/// Moves a reference for a remove. A range that loses some of its cells keeps
+/// the others, as in Excel. `None` when all of its cells are removed.
+fn remove_from_range(
+    range: &str,
+    root_col_num: u32,
+    offset_col_num: u32,
+    root_row_num: u32,
+    offset_row_num: u32,
+) -> Option<String> {
+    let coordinate_list = get_split_range(range);
+    let indexes: Vec<_> = coordinate_list.iter().map(index_from_coordinate).collect();
+    // A defined name, or a range this function does not know
+    if indexes.len() > 2
+        || indexes
+            .iter()
+            .any(|(col_num, row_num, ..)| col_num.is_none() && row_num.is_none())
+    {
+        return Some(range.to_string());
+    }
+
+    let remove = |start: Option<u32>, end: Option<u32>, root_num: u32, offset_num: u32| {
+        let Some(start) = start else {
+            return Some((None, end));
+        };
+        if is_remove_coordinate(start, root_num, offset_num)
+            && is_remove_coordinate(end.unwrap_or(start), root_num, offset_num)
+        {
+            return None;
+        }
+        let (start, end) = clip_deleted_axis(start, end, root_num, offset_num);
+        Some((Some(start), end))
+    };
+    let start = indexes[0];
+    let end = indexes.get(1).copied().unwrap_or_default();
+    let cols = remove(start.0, end.0, root_col_num, offset_col_num)?;
+    let rows = remove(start.1, end.1, root_row_num, offset_row_num)?;
+
+    let coordinate_list_new: Vec<String> = coordinate_list
+        .iter()
+        .zip([(cols.0, rows.0), (cols.1, rows.1)])
+        .map(|(coordinate, (col_num, row_num))| {
+            shift_coordinate(coordinate, |num, is_col| {
+                if is_col { col_num } else { row_num }.unwrap_or(num)
+            })
+        })
+        .collect();
+    Some(get_join_range(&coordinate_list_new))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn adjustment_insert_formula_coordinate(
     token_list: &mut [FormulaToken],
@@ -1066,19 +1118,19 @@ pub fn adjustment_remove_formula_coordinate(
                 || (sheet_name.is_empty() && worksheet_name == self_worksheet_name)
                 || (sheet_name == worksheet_name)
             {
-                let mut coordinate_list_new: Vec<String> = Vec::new();
-                let coordinate_list = get_split_range(range);
-                for coordinate in &coordinate_list {
-                    coordinate_list_new.push(shift_coordinate(coordinate, |num, is_col| {
-                        if is_col {
-                            adjustment_remove_coordinate(num, root_col_num, offset_col_num)
-                        } else {
-                            adjustment_remove_coordinate(num, root_row_num, offset_row_num)
-                        }
-                    }));
+                if let Some(new_range) = remove_from_range(
+                    range,
+                    root_col_num,
+                    offset_col_num,
+                    root_row_num,
+                    offset_row_num,
+                ) {
+                    let new_value = join_address(sheet_name, &new_range);
+                    token.set_value(new_value);
+                } else {
+                    token.set_value("#REF!");
+                    token.set_token_sub_type(FormulaTokenSubTypes::Error);
                 }
-                let new_value = join_address(sheet_name, &get_join_range(&coordinate_list_new));
-                token.set_value(new_value);
             }
         }
     }
