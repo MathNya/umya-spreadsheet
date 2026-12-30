@@ -899,9 +899,9 @@ pub(crate) fn render(formula_token_list: &[FormulaToken]) -> String {
         } else if token.get_token_type() == &FormulaTokenTypes::Operand
             && token.get_token_sub_type() == &FormulaTokenSubTypes::Text
         {
-            result = format!("{result}{QUOTE_DOUBLE}");
-            result = format!("{}{}", result, token.get_value());
-            result = format!("{result}{QUOTE_DOUBLE}");
+            // The token holds the text itself; a quote in it is written twice
+            let text = token.get_value().replace(QUOTE_DOUBLE, "\"\"");
+            result = format!("{result}{QUOTE_DOUBLE}{text}{QUOTE_DOUBLE}");
         } else if token.get_token_type() == &FormulaTokenTypes::OperatorInfix
             && token.get_token_sub_type() == &FormulaTokenSubTypes::Intersection
         {
