@@ -16,7 +16,7 @@ use crate::{
     writer::driver::{
         write_end_tag,
         write_start_tag,
-        write_text_node_no_escape,
+        write_text_node_conversion,
     },
 };
 
@@ -109,7 +109,7 @@ impl Formula {
         } else {
             self.address.address_ptn2()
         };
-        write_text_node_no_escape(writer, value);
+        write_text_node_conversion(writer, value);
         write_end_tag(writer, "c:f");
     }
 }
