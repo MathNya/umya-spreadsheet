@@ -309,7 +309,12 @@ impl AdjustmentCoordinate for Range {
 
 /// Shift the surviving bounds of one axis after deletion. A bound within the
 /// deleted interval must be clipped, not shifted by the entire removal count.
-fn clip_deleted_axis(start: u32, end: Option<u32>, root: u32, offset: u32) -> (u32, Option<u32>) {
+pub(crate) fn clip_deleted_axis(
+    start: u32,
+    end: Option<u32>,
+    root: u32,
+    offset: u32,
+) -> (u32, Option<u32>) {
     if root == 0 || offset == 0 {
         return (start, end);
     }
