@@ -2673,8 +2673,8 @@ impl Worksheet {
     /// # Arguments
     /// 'range' - Specify like "A1:G8"
     /// 'row' - The number of rows to move by (negative numbers mean move
-    /// 'left') 'column' - the number of columns to move by (negative
-    /// numbers mean move 'up')
+    /// 'up') 'column' - the number of columns to move by (negative
+    /// numbers mean move 'left')
     #[inline]
     pub fn move_range(&mut self, range: &str, row: i32, column: i32) -> &mut Self {
         self.move_or_copy_range(range, row, column, true)
@@ -2684,8 +2684,8 @@ impl Worksheet {
     /// # Arguments
     /// 'range' - Specify like "A1:G8"
     /// 'row' - The number of rows to move by (negative numbers mean move
-    /// 'left') 'column' - the number of columns to move by (negative
-    /// numbers mean move 'up')
+    /// 'up') 'column' - the number of columns to move by (negative
+    /// numbers mean move 'left')
     #[inline]
     pub fn copy_range(&mut self, range: &str, row: i32, column: i32) -> &mut Self {
         self.move_or_copy_range(range, row, column, false)
@@ -2724,9 +2724,10 @@ impl Worksheet {
         if is_move {
             for (col_num, row_num) in &get_coordinate_list(range) {
                 self.cells.remove(*col_num, *row_num);
+                // The offsets are negative when moving up or left.
                 self.cells.remove(
-                    *col_num + num_traits::cast::<_, u32>(column).unwrap(),
-                    *row_num + num_traits::cast::<_, u32>(row).unwrap(),
+                    col_num.checked_add_signed(column).unwrap(),
+                    row_num.checked_add_signed(row).unwrap(),
                 );
             }
         }
