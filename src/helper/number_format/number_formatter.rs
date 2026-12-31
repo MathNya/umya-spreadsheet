@@ -579,6 +579,63 @@ fn format_straight_numeric_value(
     value
 }
 
+/// Format a value as the `General` format shows it: up to 11 characters, not
+/// counting the minus sign. Decimals are rounded to fit, and a number that
+/// does not fit is shown in scientific notation with up to six digits.
+pub(crate) fn format_as_general(value: f64) -> String {
+    const MAX_LEN: usize = 11;
+
+    let text = value.to_string();
+    if !value.is_finite() {
+        return text;
+    }
+    let digits = text.trim_start_matches('-');
+    if digits.len() <= MAX_LEN {
+        return text;
+    }
+
+    let abs = value.abs();
+    if abs >= 1e-10 {
+        let decimals = if abs < 1e-4 {
+            // Only drops binary noise: a small number with more digits than
+            // fit is not rounded but shown in scientific notation.
+            12
+        } else {
+            let integer_len = digits.find('.').unwrap_or(digits.len());
+            (MAX_LEN - 1).saturating_sub(integer_len)
+        };
+        let rounded = round_decimal_string(&text, decimals);
+        let rounded = trim_fraction_zeros(&rounded);
+        if rounded.trim_start_matches('-').len() <= MAX_LEN {
+            return rounded.to_string();
+        }
+    }
+
+    let scientific = format!("{value:e}");
+    let Some((mantissa, exponent)) = scientific.split_once('e') else {
+        return text;
+    };
+    let mut exponent = exponent.parse::<i32>().unwrap_or(0);
+    let rounded = round_decimal_string(mantissa, 5);
+    let mut mantissa = trim_fraction_zeros(&rounded);
+    // 9.999999 rounds to 10, which is 1 with the next exponent
+    if let Some(carried) = mantissa.strip_suffix("10") {
+        mantissa = if carried.is_empty() { "1" } else { "-1" };
+        exponent += 1;
+    }
+    format!("{mantissa}E{exponent:+03}")
+}
+
+/// Drop the trailing zeros of a fraction, and the decimal point if nothing is
+/// left after it.
+fn trim_fraction_zeros(value: &str) -> &str {
+    if value.contains('.') {
+        value.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        value
+    }
+}
+
 /// Round a plain decimal string (as produced by `f64::to_string`) to
 /// `decimals` fractional digits, half away from zero, in pure decimal
 /// arithmetic. Zero-pads when the value has fewer fractional digits than the

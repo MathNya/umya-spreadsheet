@@ -94,7 +94,7 @@ pub fn to_formatted_string<S: AsRef<str>, P: AsRef<str>>(value: S, format: P) ->
     match &value.parse::<f64>() {
         // convert value
         Ok(val) if format == NumberingFormat::FORMAT_GENERAL => {
-            return val.to_string();
+            return number_formatter::format_as_general(*val);
         }
         Ok(_) if format == NumberingFormat::FORMAT_TEXT => return value.to_string(),
         Err(_) => return format_as_text(&value, &format).unwrap_or_else(|| value.to_string()),
@@ -109,7 +109,10 @@ pub fn to_formatted_string<S: AsRef<str>, P: AsRef<str>>(value: S, format: P) ->
     // This allows placeholder-free sections to retain their literal meaning.
     let raw_sections: Vec<&str> = split(get_section_regex(), &format).collect();
     let (_, raw_split_format, raw_split_value) = split_format(raw_sections, parsed_val);
-    let general = raw_split_value.parse::<f64>().map(|v| v.to_string()).ok();
+    let general = raw_split_value
+        .parse::<f64>()
+        .map(number_formatter::format_as_general)
+        .ok();
     if let Some(literal) = literal_only_section(&raw_split_format, general.as_deref()) {
         return literal;
     }
@@ -917,6 +920,46 @@ fn test_to_formatted_string_general_with_literal_text() {
     );
     // Quoted "General" is literal text.
     assert_eq!("General", to_formatted_string("5", r#""General""#));
+}
+
+// General shows up to 11 characters, not counting the minus sign, and uses
+// scientific notation for numbers that do not fit.
+#[cfg(test)]
+#[rstest::rstest]
+// noise of binary floating point
+#[case("27.999999999999996", "General", "28")]
+#[case("11.700000000000001", "General", "11.7")]
+#[case("-11.700000000000001", "General", "-11.7")]
+// decimals are rounded to fit
+#[case("0.83333333333333337", "General", "0.833333333")]
+#[case("-0.83333333333333337", "General", "-0.833333333")]
+#[case("12345.6789123", "General", "12345.67891")]
+#[case("1234567891.2", "General", "1234567891")]
+#[case("0.00012345678", "General", "0.000123457")]
+// 11 digits fit, 12 do not
+#[case("12345678912", "General", "12345678912")]
+#[case("-12345670000", "General", "-12345670000")]
+#[case("100000000000", "General", "1E+11")]
+#[case("400626533260800", "General", "4.00627E+14")]
+#[case("-123456700000", "General", "-1.23457E+11")]
+// rounding carries to the next power of ten
+#[case("999999900000", "General", "1E+12")]
+#[case("-999999900000", "General", "-1E+12")]
+// small numbers
+#[case("0.00001234", "General", "0.00001234")]
+#[case("0.000000001", "General", "0.000000001")]
+#[case("0.00001234567", "General", "1.23457E-05")]
+#[case("0.0000000012", "General", "1.2E-09")]
+#[case("0.0000000001", "General", "1E-10")]
+// General in a longer format
+#[case("27.999999999999996", r#"General" kg""#, "28 kg")]
+#[case("-0.83333333333333337", "General;(General)", "(0.833333333)")]
+fn test_to_formatted_string_general_width(
+    #[case] value: &str,
+    #[case] format: &str,
+    #[case] expected: &str,
+) {
+    assert_eq!(expected, to_formatted_string(value, format));
 }
 
 #[test]
