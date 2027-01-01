@@ -74,13 +74,13 @@ impl DefinedName {
     }
 
     pub fn set_address<S: Into<String>>(&mut self, value: S) -> &mut Self {
-        let list = Self::split_str(value);
-        for v in &list {
-            if is_address(v) {
-                self.add_address(v);
-            } else {
-                self.set_string_value(v);
+        let value = value.into();
+        if let Some(addresses) = Self::split_addresses(&value) {
+            for address in addresses {
+                self.add_address(address);
             }
+        } else {
+            self.set_string_value(value);
         }
         self
     }
@@ -88,6 +88,7 @@ impl DefinedName {
     pub fn add_address<S: Into<String>>(&mut self, value: S) -> &mut Self {
         let mut obj = Address::default();
         obj.set_address(value);
+        self.string_value.remove_value();
         self.address.push(obj);
         self
     }
@@ -152,50 +153,23 @@ impl DefinedName {
         self.hidden.set_value(value);
     }
 
-    fn split_str<S: Into<String>>(value: S) -> Vec<String> {
-        let value = value.into();
-        let char_list = value.chars();
-        let mut is_pass_s = false;
-        let mut is_pass_d = false;
-        let mut is_pass_b = 0;
-        let mut result: Vec<String> = Vec::new();
-        let mut string = String::new();
-        for c in char_list {
+    fn split_addresses(value: &str) -> Option<Vec<&str>> {
+        let mut addresses = Vec::new();
+        let mut in_sheet_name = false;
+        let mut start = 0;
+        for (index, c) in value.char_indices() {
             match c {
-                '(' => {
-                    is_pass_b += 1;
-                    string.push(c);
+                '\'' => in_sheet_name = !in_sheet_name,
+                '"' | '(' | ')' if !in_sheet_name => return None,
+                ',' if !in_sheet_name => {
+                    addresses.push(&value[start..index]);
+                    start = index + 1;
                 }
-                ')' => {
-                    is_pass_b -= 1;
-                    string.push(c);
-                }
-                '\'' => {
-                    is_pass_s = !is_pass_s;
-                    string.push(c);
-                }
-                '"' => {
-                    is_pass_d = !is_pass_d;
-                    if is_pass_s || is_pass_b != 0 {
-                        string.push(c);
-                    }
-                }
-                ',' => {
-                    if !is_pass_s && !is_pass_d && is_pass_b == 0 {
-                        result.push(std::mem::take(&mut string));
-                    } else {
-                        string.push(c);
-                    }
-                }
-                _ => {
-                    string.push(c);
-                }
+                _ => {}
             }
         }
-        if !string.is_empty() {
-            result.push(string);
-        }
-        result
+        addresses.push(&value[start..]);
+        addresses.iter().all(is_address).then_some(addresses)
     }
 
     pub(crate) fn set_sheet_name<S: Into<String>>(&mut self, value: S) -> &mut Self {
