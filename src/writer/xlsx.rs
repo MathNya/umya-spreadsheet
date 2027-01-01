@@ -7,6 +7,7 @@ use std::{
         Path,
         PathBuf,
     },
+    sync::Arc,
 };
 
 use super::driver;
@@ -72,6 +73,13 @@ fn write_zip_to_writer<W: io::Write + io::Seek>(
         let shared_string_table = wb.shared_string_table();
         let mut stylesheet = wb.stylesheet().clone();
 
+        // Workbook clones share the string table. Sheets from another workbook
+        // can refer to unrelated parts with the same names.
+        let source = Arc::downgrade(&shared_string_table);
+        let same_workbook = wb.sheet_collection_no_check().iter().all(|sheet| {
+            sheet.is_deserialized() || sheet.raw_data_of_worksheet().belongs_to(&source)
+        });
+
         // Process each worksheet
         wb.sheet_collection_no_check()
             .iter()
@@ -89,9 +97,11 @@ fn write_zip_to_writer<W: io::Write + io::Seek>(
                         &mut writer_manager,
                     )
                 } else {
-                    worksheet
-                        .raw_data_of_worksheet()
-                        .write(worksheet_no.try_into().unwrap(), &mut writer_manager)
+                    worksheet.raw_data_of_worksheet().write(
+                        worksheet_no.try_into().unwrap(),
+                        same_workbook,
+                        &mut writer_manager,
+                    )
                 }
             })?;
 
