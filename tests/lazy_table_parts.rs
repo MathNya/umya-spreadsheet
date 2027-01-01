@@ -87,3 +87,26 @@ fn copied_lazy_sheet_does_not_pick_up_the_destination_table() {
         assert_ne!(table.name(), "Fruit");
     }
 }
+
+#[test]
+fn copied_lazy_sheet_does_not_share_table_names_with_the_original() {
+    let path = std::path::Path::new("tests/test_files/issue_215.xlsx");
+    for load_original in [false, true] {
+        let mut book = reader::xlsx::lazy_read(path).unwrap();
+        let mut copy = book.sheet_collection_no_check()[1].clone();
+        copy.set_name("Copy");
+        book.add_sheet(copy).unwrap();
+        if load_original {
+            book.read_sheet(1).unwrap();
+        }
+
+        let mut saved = Vec::new();
+        writer::xlsx::write_writer(&book, &mut saved).unwrap();
+        let reread = reader::xlsx::read_reader(Cursor::new(saved), true).unwrap();
+        let original = reread.sheet(1).unwrap().tables();
+        assert_eq!(original.len(), 2);
+        for table in reread.sheet(2).unwrap().tables() {
+            assert!(!original.iter().any(|t| t.name() == table.name()));
+        }
+    }
+}

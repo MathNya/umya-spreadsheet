@@ -221,7 +221,7 @@ impl RawWorksheet {
     pub(crate) fn write<W: io::Seek + io::Write>(
         &self,
         sheet_no: i32,
-        same_workbook: bool,
+        can_renumber: bool,
         writer_mng: &mut WriterManager<W>,
     ) -> Result<(), XlsxError> {
         // Add worksheet
@@ -233,7 +233,7 @@ impl RawWorksheet {
         let path = file.path();
         let source = join_paths(&path, &file.make_rel_name());
         for relationships in self.relationships_list() {
-            if same_workbook && path == "xl/worksheets" && relationships.file_target() == source {
+            if can_renumber && path == "xl/worksheets" && relationships.file_target() == source {
                 let target = format!("{PKG_SHEET_RELS}{sheet_no}.xml.rels");
                 relationships.write_to(writer_mng, Some(&target))?;
             } else {
