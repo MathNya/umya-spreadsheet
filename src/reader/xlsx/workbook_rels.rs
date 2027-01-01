@@ -37,7 +37,7 @@ pub(crate) fn read<R: io::Read + io::Seek>(
 
     try_xml_read_loop!(
         reader,
-        Event::Empty(ref e) => {
+        Event::Start(ref e) | Event::Empty(ref e) => {
             let (namespace, local_name) = reader.resolver().resolve_element(e.name());
             if namespace == ResolveResult::Bound(Namespace(REL_NS.as_bytes()))
                 && local_name.as_ref() == b"Relationship"
@@ -129,5 +129,19 @@ mod tests {
              Target=\"worksheets/sheet1.xml\"/><p:Relationship/></Relationships>"
         );
         assert_eq!(relationships(&xml).len(), 1);
+    }
+
+    #[test]
+    fn relationship_namespace_accepts_paired_workbook_links() {
+        let xml = format!(
+            r#"<Relationships xmlns="{REL_NS}" xmlns:p="{REL_NS}">
+            <p:Relationship Id="rId1" Type="worksheet" Target="/xl/worksheets/sheet1.xml"></p:Relationship>
+            <Relationship Id="rId2" Type="worksheet" Target="worksheets/sheet2.xml"></Relationship>
+            </Relationships>"#
+        );
+        let rows = relationships(&xml);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].2, "worksheets/sheet1.xml");
+        assert_eq!(rows[1].2, "worksheets/sheet2.xml");
     }
 }
