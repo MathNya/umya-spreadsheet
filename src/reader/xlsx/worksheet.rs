@@ -148,7 +148,7 @@ fn read_from_reader<R: io::BufRead>(
             }
             b"autoFilter" => {
                 let mut obj = AutoFilter::default();
-                obj.set_attributes(&mut reader, e, false);
+                obj.set_attributes(&mut reader, e, false)?;
                 worksheet.set_auto_filter_obj(obj);
             }
             b"customSheetViews" => {
@@ -285,7 +285,7 @@ fn read_from_reader<R: io::BufRead>(
             }
             b"autoFilter" => {
                 let mut obj = AutoFilter::default();
-                obj.set_attributes(&mut reader, e, true);
+                obj.set_attributes(&mut reader, e, true)?;
                 worksheet.set_auto_filter_obj(obj);
             }
             b"pageMargins" => {
