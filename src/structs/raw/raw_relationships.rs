@@ -5,11 +5,15 @@ use std::{
 };
 
 use quick_xml::{
-    Reader,
+    NsReader,
     Writer,
     events::{
         BytesDecl,
         Event,
+    },
+    name::{
+        Namespace,
+        ResolveResult,
     },
 };
 
@@ -145,15 +149,18 @@ impl RawRelationships {
             r.read_to_end(&mut buf)?;
             io::Cursor::new(buf)
         };
-        let mut reader = Reader::from_reader(data);
+        let mut reader = NsReader::from_reader(data);
         reader.config_mut().trim_text(true);
 
         try_xml_read_loop!(
             reader,
-            Event::Empty(ref e) => {
-                if e.name().into_inner() == b"Relationship" {
+            Event::Start(ref e) | Event::Empty(ref e) => {
+                let (namespace, local_name) = reader.resolver().resolve_element(e.name());
+                if namespace == ResolveResult::Bound(Namespace(REL_NS.as_bytes()))
+                    && local_name.as_ref() == b"Relationship"
+                {
                     let mut obj = RawRelationship::default();
-                    obj.set_attributes(&mut reader, e, arv, base_path, source_file);
+                    obj.set_attributes(e, arv, base_path, source_file);
                     self.add_relationship_list(obj);
                 }
             },
@@ -208,5 +215,84 @@ impl RawRelationships {
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{
+        Cursor,
+        Write,
+    };
+
+    use zip::{
+        ZipArchive,
+        ZipWriter,
+        write::SimpleFileOptions,
+    };
+
+    use super::*;
+    use crate::helper::const_str::HYPERLINK_NS;
+
+    fn sheet_relationships(xml: &str) -> RawRelationships {
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        zip.start_file(
+            "xl/worksheets/_rels/sheet1.xml.rels",
+            SimpleFileOptions::default(),
+        )
+        .unwrap();
+        zip.write_all(xml.as_bytes()).unwrap();
+        let mut archive = ZipArchive::new(zip.finish().unwrap()).unwrap();
+        let mut relationships = RawRelationships::default();
+        assert!(
+            relationships
+                .set_attributes(&mut archive, "xl/worksheets", "_rels/sheet1.xml.rels", None)
+                .unwrap()
+        );
+        relationships
+    }
+
+    #[test]
+    fn relationship_namespace_accepts_prefixed_and_paired_sheet_links() {
+        let xml = format!(
+            r#"<Relationships xmlns="{REL_NS}" xmlns:pkg="{REL_NS}">
+            <pkg:Relationship Id="rId1" Type="{HYPERLINK_NS}" TargetMode="External" Target="https://example.org/a"/>
+            <Relationship Id="rId2" Type="{HYPERLINK_NS}" TargetMode="External" Target="https://example.org/b"></Relationship>
+            <pkg:Relationship Id="rId3" Type="{HYPERLINK_NS}" TargetMode="External" Target="https://example.org/c"></pkg:Relationship>
+            </Relationships>"#
+        );
+        let rels = sheet_relationships(&xml);
+        assert_eq!(rels.relationship_list().len(), 3);
+        assert_eq!(
+            rels.relationship_by_rid("rId1").target(),
+            "https://example.org/a"
+        );
+        assert_eq!(
+            rels.relationship_by_rid("rId2").target(),
+            "https://example.org/b"
+        );
+        assert_eq!(
+            rels.relationship_by_rid("rId3").target(),
+            "https://example.org/c"
+        );
+    }
+
+    #[test]
+    fn relationship_namespace_obeys_sheet_link_scope() {
+        let xml = format!(
+            r#"<Relationships xmlns="{REL_NS}" xmlns:p="{REL_NS}">
+            <Relationship xmlns="urn:other" Id="foreign" Type="{HYPERLINK_NS}" TargetMode="External" Target="a"/>
+            <p:Relationship xmlns:p="urn:other" Id="shadow" Type="{HYPERLINK_NS}" TargetMode="External" Target="b"/>
+            <p:Relationship Id="rId1" Type="{HYPERLINK_NS}" TargetMode="External" Target="https://example.org/"/>
+            <Relationship Id="rId2" Type="{HYPERLINK_NS}" TargetMode="External" Target="https://example.org/"/>
+            </Relationships>"#
+        );
+        let rels = sheet_relationships(&xml);
+        let ids: Vec<_> = rels
+            .relationship_list()
+            .iter()
+            .map(RawRelationship::id)
+            .collect();
+        assert_eq!(ids, ["rId1", "rId2"]);
     }
 }
