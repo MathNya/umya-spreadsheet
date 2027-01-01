@@ -1,6 +1,10 @@
 use std::{
     io,
     path::Path,
+    sync::{
+        RwLock,
+        Weak,
+    },
 };
 
 use crate::{
@@ -13,6 +17,7 @@ use crate::{
     },
     reader::driver::join_paths,
     structs::{
+        SharedStringTable,
         WriterManager,
         XlsxError,
         raw::{
@@ -24,10 +29,22 @@ use crate::{
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct RawWorksheet {
+    source:             Weak<RwLock<SharedStringTable>>,
     worksheet_file:     RawFile,
     relationships_list: Vec<RawRelationships>,
 }
 impl RawWorksheet {
+    pub(crate) fn new(source: Weak<RwLock<SharedStringTable>>) -> Self {
+        Self {
+            source,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn belongs_to(&self, source: &Weak<RwLock<SharedStringTable>>) -> bool {
+        self.source.ptr_eq(source)
+    }
+
     #[inline]
     pub(crate) fn worksheet_file(&self) -> &RawFile {
         &self.worksheet_file
@@ -204,6 +221,7 @@ impl RawWorksheet {
     pub(crate) fn write<W: io::Seek + io::Write>(
         &self,
         sheet_no: i32,
+        can_renumber: bool,
         writer_mng: &mut WriterManager<W>,
     ) -> Result<(), XlsxError> {
         // Add worksheet
@@ -211,8 +229,16 @@ impl RawWorksheet {
         self.worksheet_file().write_to_target(&target, writer_mng)?;
 
         // Add worksheet rels
+        let file = self.worksheet_file();
+        let path = file.path();
+        let source = join_paths(&path, &file.make_rel_name());
         for relationships in self.relationships_list() {
-            relationships.write_to(writer_mng, None)?;
+            if can_renumber && path == "xl/worksheets" && relationships.file_target() == source {
+                let target = format!("{PKG_SHEET_RELS}{sheet_no}.xml.rels");
+                relationships.write_to(writer_mng, Some(&target))?;
+            } else {
+                relationships.write_to(writer_mng, None)?;
+            }
         }
 
         Ok(())

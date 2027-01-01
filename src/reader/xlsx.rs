@@ -2,7 +2,10 @@ use std::{
     fs::File,
     io,
     path::Path,
-    sync::RwLock,
+    sync::{
+        Arc,
+        RwLock,
+    },
 };
 
 use super::driver;
@@ -93,12 +96,13 @@ fn read_reader_with_source<R: io::Read + io::Seek>(
     shared_strings::read(&mut arv, &mut book)?;
     styles::read(&mut arv, &mut book)?;
 
+    let source = Arc::downgrade(&book.shared_string_table());
     for sheet in book.sheet_collection_mut()? {
         for (rel_id, _, rel_target) in &workbook_rel {
             if sheet.r_id() != rel_id {
                 continue;
             }
-            let mut raw_worksheet = RawWorksheet::default();
+            let mut raw_worksheet = RawWorksheet::new(source.clone());
             match source_file {
                 Some(source_file) => raw_worksheet.read_lazy(&mut arv, rel_target, source_file)?,
                 None => raw_worksheet.read(&mut arv, rel_target)?,
