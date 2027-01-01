@@ -99,7 +99,9 @@ pub(crate) fn read(worksheet: &mut Worksheet, table_file: &RawFile) -> Result<()
                     )));
                 }
                 b"autoFilter" => {
-                    table.auto_filter_mut().set_attributes(&mut reader, e, true);
+                    table
+                        .auto_filter_mut()
+                        .set_attributes(&mut reader, e, true)?;
                 }
                 _ => (),
             },
@@ -166,7 +168,7 @@ pub(crate) fn read(worksheet: &mut Worksheet, table_file: &RawFile) -> Result<()
                 b"autoFilter" => {
                     table
                         .auto_filter_mut()
-                        .set_attributes(&mut reader, e, false);
+                        .set_attributes(&mut reader, e, false)?;
                 }
                 _ => (),
             },
