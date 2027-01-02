@@ -88,6 +88,10 @@ impl CustomDocumentProperty {
         self.value()
     }
 
+    /// Returns the value of an integer property (`vt:i4`).
+    ///
+    /// Decimal properties (`vt:r8`) give `None`, also when they hold a whole
+    /// number. Use [`Self::value`] to read them.
     #[inline]
     #[must_use]
     pub fn value_number(&self) -> Option<i32> {
@@ -194,6 +198,14 @@ impl CustomDocumentProperty {
                             &reader.read_text_into(e.name(), &mut buf).unwrap()
                         ).context("failed to unescape `vt:i4`")?;
                         self.set_value_number(text.parse::<i32>().unwrap());
+                    }
+                    b"vt:r8" => {
+                        let mut buf = Vec::new();
+                        let text = crate::helper::utils::unescape_xml_text(
+                            &reader.read_text_into(e.name(), &mut buf)?
+                        ).context("failed to unescape `vt:r8`")?;
+                        self.custom_document_property_value =
+                            CustomDocumentPropertyValue::Double(text.into_boxed_str());
                     }
                     b"vt:bool"=> {
                         let mut buf = Vec::new();

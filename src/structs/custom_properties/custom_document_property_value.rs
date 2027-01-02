@@ -5,6 +5,7 @@ pub enum CustomDocumentPropertyValue {
     String(Box<str>),
     Date(Box<str>),
     Numeric(i32),
+    Double(Box<str>),
     Bool(bool),
     Null,
 }
@@ -12,7 +13,7 @@ impl fmt::Display for CustomDocumentPropertyValue {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Self::String(v) | Self::Date(v) => write!(f, "{v}"),
+            Self::String(v) | Self::Date(v) | Self::Double(v) => write!(f, "{v}"),
             Self::Numeric(v) => write!(f, "{v}"),
             Self::Bool(v) => write!(f, "{}", if *v { "true" } else { "false" }),
             Self::Null => write!(f, ""),
@@ -32,6 +33,7 @@ impl CustomDocumentPropertyValue {
             Self::String(_) => Some("vt:lpwstr"),
             Self::Date(_) => Some("vt:filetime"),
             Self::Numeric(_) => Some("vt:i4"),
+            Self::Double(_) => Some("vt:r8"),
             Self::Bool(_) => Some("vt:bool"),
             Self::Null => None,
         }
